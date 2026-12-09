@@ -9,9 +9,10 @@
     nixpkgs.follows = "blkedn/nixpkgs";
     home-manager.follows = "blkedn/home-manager";
     nvf.follows = "blkedn/nvf";
+    differ.follows = "blkedn/differ"; # rice/nvf.nix reads inputs.differ
 
-    # claude-code and friends, same pin as blkedn (numtide/llm-agents.nix).
-    llm-agents.follows = "blkedn/llm-agents";
+    # claude-code and friends. Own pin (not blkedn's) so `update` gets the latest claude-code.
+    llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
   outputs = {

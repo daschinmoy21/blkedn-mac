@@ -75,4 +75,8 @@ in {
     wl-copy.enable = lib.mkForce false;
     xsel.enable = lib.mkForce false;
   };
+
+  # avante.nvim requires mega.cmdparse (a Lua rock) that nvf doesn't pull in; without it
+  # the DeferredUIEnter autocmd errors on startup.
+  programs.nvf.settings.vim.luaPackages = ["mega-cmdparse" "mega-logging"];
 }

@@ -39,6 +39,7 @@
         "antigravity-nix": "antigravity-nix",
         "bitchord-appimage": "bitchord-appimage",
         "codex-desktop-linux": "codex-desktop-linux",
+        "differ": "differ",
         "helium": "helium",
         "home-manager": "home-manager",
         "llm-agents": "llm-agents",
@@ -51,11 +52,11 @@
         "zen-browser": "zen-browser"
       },
       "locked": {
-        "lastModified": 1793893841,
-        "narHash": "sha256-nPVOVdPDiO5hj/7iSwntx0W8tPy7W+S+3joAXF8pcDA=",
+        "lastModified": 1794907622,
+        "narHash": "sha256-vTe/rjLXNVkyNuyG/tTCaLWUhOQ1TRSqKYKt5hvjOfM=",
         "owner": "daschinmoy21",
         "repo": "blkedn",
-        "rev": "4a15fbcf124010e388b2a28748b2b5f3c8daf4c6",
+        "rev": "704feaf6cc61a5fa04c5adc814463d8ee93d90e0",
         "type": "github"
       },
       "original": {
@@ -140,6 +141,40 @@
         "type": "github"
       }
     },
+    "bun2nix_3": {
+      "inputs": {
+        "flake-parts": [
+          "llm-agents",
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "llm-agents",
+          "nixpkgs"
+        ],
+        "systems": [
+          "llm-agents",
+          "systems"
+        ],
+        "treefmt-nix": [
+          "llm-agents",
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795172407,
+        "narHash": "sha256-fSkAj71qq1cD7k6+zb8oJbd77feGRO++WX50XOcHBM0=",
+        "owner": "Mic92",
+        "repo": "bun2nix",
+        "rev": "b8243c1e7ccacfe66210311884708687c883ae47",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mic92",
+        "ref": "llm-agents",
+        "repo": "bun2nix",
+        "type": "github"
+      }
+    },
     "codex-desktop-linux": {
       "inputs": {
         "flake-utils": "flake-utils_2",
@@ -159,6 +194,22 @@
       "original": {
         "owner": "ilysenko",
         "repo": "codex-desktop-linux",
+        "type": "github"
+      }
+    },
+    "differ": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793904941,
+        "narHash": "sha256-fI4CIMNihzRUGl/5udBNMYI9MdOyylX7z0iy1R5Z58w=",
+        "owner": "daschinmoy21",
+        "repo": "differ",
+        "rev": "be9d7430cc356150ceefad11432039cf88bf2342",
+        "type": "github"
+      },
+      "original": {
+        "owner": "daschinmoy21",
+        "repo": "differ",
         "type": "github"
       }
     },
@@ -230,6 +281,27 @@
         "owner": "hercules-ci",
         "repo": "flake-parts",
         "rev": "024633cd702b10285db5cb19b40ad48d2399ba60",
+        "type": "github"
+      },
+      "original": {
+        "owner": "hercules-ci",
+        "repo": "flake-parts",
+        "type": "github"
+      }
+    },
+    "flake-parts_3": {
+      "inputs": {
+        "nixpkgs-lib": [
+          "llm-agents",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793576659,
+        "narHash": "sha256-V1h85lUaJBQoHFrB2vpXZOE0Ju1MYSnIpsehoVZYlDo=",
+        "owner": "hercules-ci",
+        "repo": "flake-parts",
+        "rev": "ea2630b7470978622c7689a1ff75d2b389175399",
         "type": "github"
       },
       "original": {
@@ -405,6 +477,28 @@
         "type": "github"
       }
     },
+    "llm-agents_2": {
+      "inputs": {
+        "bun2nix": "bun2nix_3",
+        "flake-parts": "flake-parts_3",
+        "nixpkgs": "nixpkgs_4",
+        "systems": "systems_7",
+        "treefmt-nix": "treefmt-nix_3"
+      },
+      "locked": {
+        "lastModified": 1795366837,
+        "narHash": "sha256-ma3B+5J/HvCIFTc60drm9AklCHJbIA2qPyzlPv2BFhg=",
+        "owner": "numtide",
+        "repo": "llm-agents.nix",
+        "rev": "0cde3970ab62414aaba209787c74b11b951ec7e8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "llm-agents.nix",
+        "type": "github"
+      }
+    },
     "mnw": {
       "locked": {
         "lastModified": 1784154424,
@@ -556,6 +650,22 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
       }
     },
+    "nixpkgs_4": {
+      "locked": {
+        "lastModified": 1795249095,
+        "narHash": "sha256-8JDgyVvWUZg5m9hNlL8Ge9aT647ng3Ukc8NPMiKNTPQ=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "93a9ed0a866099a230ed5146a5bb7d16fd5c9b14",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "noctalia": {
       "inputs": {
         "nixpkgs": "nixpkgs_3"
@@ -624,14 +734,15 @@
     "root": {
       "inputs": {
         "blkedn": "blkedn",
+        "differ": [
+          "blkedn",
+          "differ"
+        ],
         "home-manager": [
           "blkedn",
           "home-manager"
         ],
-        "llm-agents": [
-          "blkedn",
-          "llm-agents"
-        ],
+        "llm-agents": "llm-agents_2",
         "nixpkgs": [
           "blkedn",
           "nixpkgs"
@@ -732,6 +843,21 @@
         "type": "github"
       }
     },
+    "systems_7": {
+      "locked": {
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
+      }
+    },
     "treefmt-nix": {
       "inputs": {
         "nixpkgs": [
@@ -768,6 +894,27 @@
         "owner": "numtide",
         "repo": "treefmt-nix",
         "rev": "4cfe8d7065cc8ca91c0a50361b6dd74920eeb1f5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "treefmt-nix_3": {
+      "inputs": {
+        "nixpkgs": [
+          "llm-agents",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795173499,
+        "narHash": "sha256-J8IYl3oEdctyvBgWr+/L01MY5Xm0TU4WXwZDccN5jjk=",
+        "owner": "numtide",
+        "repo": "treefmt-nix",
+        "rev": "a0a97e31a897a3537eea5c49df4f8adaa83b3b37",
         "type": "github"
       },
       "original": {
