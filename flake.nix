@@ -9,7 +9,6 @@
     nixpkgs.follows = "blkedn/nixpkgs";
     home-manager.follows = "blkedn/home-manager";
     nvf.follows = "blkedn/nvf";
-    differ.follows = "blkedn/differ"; # rice/nvf.nix reads inputs.differ
 
     # claude-code and friends. Own pin (not blkedn's) so `update` gets the latest claude-code.
     llm-agents.url = "github:numtide/llm-agents.nix";
@@ -20,11 +19,25 @@
     home-manager,
     ...
   } @ inputs: let
-    mkHome = system:
+    mkHome = system: let
+      pkgs = nixpkgs.legacyPackages.${system};
+      # No codex on the Mac: blkedn's rice/nvf.nix installs codex-acp (a slow Rust build
+      # whenever llm-agents updates). Swap it for an empty package; home.nix points avante at claude.
+      agents = inputs.llm-agents.packages.${system};
+      inputs' =
+        inputs
+        // {
+          llm-agents =
+            inputs.llm-agents
+            // {
+              packages = inputs.llm-agents.packages // {${system} = agents // {codex-acp = pkgs.emptyDirectory;};};
+            };
+        };
+    in
       home-manager.lib.homeManagerConfiguration {
-        pkgs = nixpkgs.legacyPackages.${system};
+        inherit pkgs;
         # blkedn's modules expect `inputs` (they use inputs.nvf).
-        extraSpecialArgs = {inherit inputs;};
+        extraSpecialArgs = {inputs = inputs';};
         modules = [./home.nix];
       };
   in {

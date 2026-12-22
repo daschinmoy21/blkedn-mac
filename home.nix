@@ -42,6 +42,9 @@ in {
   ];
 
   # --- macOS overrides: the only place this repo differs from blkedn -----------
+  # codex-acp is stubbed out in flake.nix, so avante defaults to Claude Code instead of codex.
+  programs.nvf.settings.vim.assistant.avante-nvim.setupOpts.provider = lib.mkForce "claude-code";
+
   # tui.nix installs wl-clipboard (Wayland, Linux-only). Swap it for an empty
   # package here instead of editing blkedn. macOS has pbcopy/pbpaste built in.
   nixpkgs.overlays = [(final: prev: {wl-clipboard = final.emptyDirectory;})];
