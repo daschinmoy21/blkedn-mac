@@ -12,6 +12,12 @@
 
     # claude-code and friends. Own pin (not blkedn's) so `update` gets the latest claude-code.
     llm-agents.url = "github:numtide/llm-agents.nix";
+
+    # Differ: git review view for Neovim (own plugin, no flake).
+    differ = {
+      url = "github:daschinmoy21/differ";
+      flake = false;
+    };
   };
 
   outputs = {

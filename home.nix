@@ -47,7 +47,28 @@ in {
 
   # tui.nix installs wl-clipboard (Wayland, Linux-only). Swap it for an empty
   # package here instead of editing blkedn. macOS has pbcopy/pbpaste built in.
-  nixpkgs.overlays = [(final: prev: {wl-clipboard = final.emptyDirectory;})];
+  nixpkgs.overlays = [
+    (final: prev: {wl-clipboard = final.emptyDirectory;})
+
+    # avante can't start Claude Code with nixpkgs' package: it never installs libavante_acp, and
+    # it names the native modules .dylib while Neovim only looks for .so (on macOS too).
+    # Drop this once nixpkgs' avante-nvim ships lua/avante_acp.so.
+    (final: prev: {
+      vimPlugins = prev.vimPlugins.extend (_: plugins: {
+        avante-nvim = plugins.avante-nvim.overrideAttrs (old: {
+          # Inline edits: send Claude the selected code, not just the request.
+          patches = (old.patches or []) ++ [./avante-acp-edit-context.patch];
+          postInstall =
+            old.postInstall
+            + ''
+              for m in acp repo_map templates tokenizers html2md; do
+                cp ${plugins.avante-nvim.avante-nvim-lib}/lib/libavante_$m.dylib $out/lua/avante_$m.so
+              done
+            '';
+        });
+      });
+    })
+  ];
 
   # The Nix installer only wires zsh/bash into PATH, so a fish login shell starts without
   # `nix`, `home-manager`, fzf, zoxide, ... Source the installer's fish profile, then make sure
@@ -82,4 +103,36 @@ in {
   # avante.nvim requires mega.cmdparse (a Lua rock) that nvf doesn't pull in; without it
   # the DeferredUIEnter autocmd errors on startup.
   programs.nvf.settings.vim.luaPackages = ["mega-cmdparse" "mega-logging"];
+
+  # Render markdown (headings, tables, code blocks) in avante's sidebar and in .md files.
+  programs.nvf.settings.vim.languages.markdown.extensions.render-markdown-nvim = {
+    enable = true;
+    setupOpts.file_types = ["markdown" "Avante"];
+  };
+
+  # Differ (git review). blkedn had it in rice/nvf.nix until the 2026-12-11 merge dropped it.
+  programs.nvf.settings.vim = {
+    extraPlugins.differ = {
+      package = pkgs.vimUtils.buildVimPlugin {
+        pname = "differ";
+        version = "0.1.0";
+        src = inputs.differ;
+      };
+      setup = "require('differ').setup({})";
+    };
+    keymaps = [
+      {
+        key = "<leader>gd";
+        mode = ["n"];
+        action = "<cmd>Differ<cr>";
+        desc = "Differ: changes";
+      }
+      {
+        key = "<leader>gh";
+        mode = ["n"];
+        action = "<cmd>Differ history %<cr>";
+        desc = "Differ: file history";
+      }
+    ];
+  };
 }

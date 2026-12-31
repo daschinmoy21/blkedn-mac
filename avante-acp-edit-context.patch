@@ -1,0 +1,53 @@
+Inline edit (<leader>ae) with ACP agents: send the selected code, the buffer and the reply
+format. Upstream sends only the request text, so the agent edits blind and its made-up code
+replaces the selection.
+
+--- a/lua/avante/llm.lua	2026-12-30 17:22:45
++++ b/lua/avante/llm.lua	2026-12-30 17:22:45
+@@ -1374,6 +1374,18 @@
+     M._continue_stream_acp(opts, acp_client, session_id)
+   end, load_opts)
+ end
++
++-- ACP agents run with their own system prompt and never see Avante's, so an inline edit has to
++-- carry its rules in the message.
++local ACP_EDIT_RULES = [[
++You are the inline edit feature of a code editor. Rewrite the code in <selected_code> as the request at the end asks. The editor replaces the selected lines with your reply, so:
++
++- Reply with only the replacement code, between a <code> line and a </code> line. No explanation, markdown fences or line numbers.
++- Return every selected line, changed or not, with its original indentation. Return nothing from outside the selection.
++- If the selection starts or ends partway through a line, return that whole line, because whole lines are replaced.
++- <selected_files> is the current buffer, including unsaved changes. Use it for context and match its conventions.
++- Do not edit files or run tools. If the request also needs changes outside the selection, make only the part that fits inside it.
++- If you cannot do what is asked, say why in one sentence, without <code> or fences. The selection then stays as it is.]]
+ 
+ ---@param opts AvanteLLMStreamOptions
+ ---@param acp_client avante.acp.ACPClient
+@@ -1416,12 +1428,22 @@
+   if not current_message then
+     -- Some internal flows submit through `instructions` without adding a history message.
+     local prompt_opts = M.generate_prompts(opts)
+-    for i = #prompt_opts.messages, 1, -1 do
+-      local message = prompt_opts.messages[i]
+-      if message.role == "user" then
+-        current_message = message
+-        break
++    if opts.mode == "editing" then
++      -- Send the file, selection and diagnostics too, not just the last message (the request).
++      table.insert(prompt, { type = "text", text = ACP_EDIT_RULES })
++      for _, message in ipairs(prompt_opts.messages) do
++        if message.role == "user" and type(message.content) == "string" then
++          table.insert(prompt, { type = "text", text = message.content })
++        end
+       end
++    else
++      for i = #prompt_opts.messages, 1, -1 do
++        local message = prompt_opts.messages[i]
++        if message.role == "user" then
++          current_message = message
++          break
++        end
++      end
+     end
+     if not current_message and #prompt == 0 then current_message = { content = prompt_opts.system_prompt } end
+   end
