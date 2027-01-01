@@ -13,9 +13,9 @@
     # claude-code and friends. Own pin (not blkedn's) so `update` gets the latest claude-code.
     llm-agents.url = "github:numtide/llm-agents.nix";
 
-    # Bonnie the dog (./pets), his own app. Still only on this Mac.
+    # Bonnie the dog (./pets). He's his own app and flake, kept in this repo for now.
     bonnie = {
-      url = "git+file:///Users/daschinmoy/bonnie";
+      url = "path:./bonnie";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

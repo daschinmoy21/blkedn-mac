@@ -162,8 +162,16 @@ Allow it under Screen & System Audio Recording too: the overview needs that to d
 Update it with `brew upgrade rift`. It also needs "Displays have separate Spaces" on (the macOS default).
 Don't run a second tiling window manager next to it.
 
-Bonnie is his own app, and not on GitHub yet: `flake.nix` takes him from `~/bonnie`, so the config only builds on a Mac that
-has that folder.
+### Bonnie
+
+Bonnie the dog is his own app, in [`bonnie/`](bonnie/README.md), with his own flake. To move him to a repo of his own, with his history:
+
+```sh
+git subtree split --prefix=bonnie -b bonnie
+git push <new repo> bonnie:main
+```
+
+Then point `bonnie.url` in `flake.nix` at that repo, and delete the folder.
 
 A switch reloads the config in the running Rift. Log: `~/Library/Logs/rift.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/org.nix-community.home.rift`
 (in fish, `(id -u)` without the `$`).
