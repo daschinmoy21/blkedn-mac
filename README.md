@@ -6,7 +6,9 @@ blkedn is the source of truth. This repo copies nothing from it: `flake.nix` tak
 
 Mirrored today:
 
-- **Neovim (nvf)**: `rice/nvf.nix`, including the LSPs nvf installs for its enabled languages.
+- **Neovim (nvf)**: `rice/nvf.nix`, including the LSPs nvf installs for its enabled languages, plus
+  **Differ** (git review: `<leader>gd` changes, `<leader>gh` file history) and **Avante** (AI chat/edit, maps under `<leader>a`).
+  Avante uses Claude Code here, with its login, so it needs no API key.
 - **Fish + CLI tools**: `apps/fish.nix` and `apps/tui.nix` (fzf, zoxide, eza, fd, bat, bottom, numbat, lazygit).
 - **claude-code**: from the `llm-agents` flake, pinned to the same version as blkedn.
 
