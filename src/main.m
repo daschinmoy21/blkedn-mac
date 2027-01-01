@@ -444,7 +444,7 @@ static void update(void) {
 static void look(void) {
   static int plays, silent, maybe, times;
   bool alone = hidden || asleep || [NSUserDefaults.standardUserDefaults boolForKey:@"alone"], on = !alone && musicPlays();
-  int seems = alone ? Nothing : activity();
+  int seems = alone ? Nothing : NSApp.active ? maybe : activity();
   now = CACurrentMediaTime();
   bool before = joins();
   plays = on ? plays + 1 : 0, silent = on ? 0 : silent + 1;
@@ -506,8 +506,26 @@ static NSString *instructions(void) {
 @property NSMenu *menu;
 @property NSStatusItem *item;
 @property BOOL agent; // started by launchd, which takes care of opening it at login
+@property NSRunningApplication *before; // the app you were in
 @end
 @implementation App
+// He's never the app you're in, except to ask something. Your typing stays where it was.
+- (void)handBack {
+  if (!NSApp.active || NSApp.modalWindow || !self.before) return;
+  [NSApp yieldActivationToApplication:self.before];
+  [self.before activateFromApplication:NSRunningApplication.currentApplication options:0];
+}
+- (void)applicationDidBecomeActive:(NSNotification *)note { [self handBack]; }
+- (void)activated:(NSNotification *)note {
+  NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
+  if (app.processIdentifier != getpid()) self.before = app;
+}
+- (NSModalResponse)ask:(NSAlert *)alert {
+  [NSApp activateIgnoringOtherApps:YES];
+  NSModalResponse answer = [alert runModal];
+  [self handBack];
+  return answer;
+}
 - (void)command:(NSMenuItem *)sender { command(sender.representedObject); }
 - (void)visits:(NSMenuItem *)sender {
   [NSUserDefaults.standardUserDefaults setInteger:sender.tag forKey:@"visits"];
@@ -537,8 +555,7 @@ static NSString *instructions(void) {
   [alert addButtonWithTitle:found ? say(@"Add %@", found->name) : @"Copy Instructions"];
   if (!found) [alert addButtonWithTitle:@"Paste Pet"];
   [alert addButtonWithTitle:@"Cancel"];
-  [NSApp activateIgnoringOtherApps:YES];
-  NSModalResponse answer = [alert runModal];
+  NSModalResponse answer = [self ask:alert];
   if (!found && answer == NSAlertFirstButtonReturn) [clipboard clearContents], [clipboard setString:instructions() forType:NSPasteboardTypeString];
   else if (answer == (found ? NSAlertFirstButtonReturn : NSAlertSecondButtonReturn)) [self take:found ? copied : [clipboard stringForType:NSPasteboardTypeString] ?: @""];
 }
@@ -553,8 +570,7 @@ static NSString *instructions(void) {
   alert.informativeText = problem ?: @"What you've copied is still the instructions. Copy the AI's answer first.";
   [alert addButtonWithTitle:@"OK"];
   if (!new && problem) [alert addButtonWithTitle:@"Copy for the AI"].toolTip = @"Paste it into the same chat, to have it fixed";
-  [NSApp activateIgnoringOtherApps:YES];
-  if ([alert runModal] != NSAlertSecondButtonReturn) return;
+  if ([self ask:alert] != NSAlertSecondButtonReturn) return;
   [NSPasteboard.generalPasteboard clearContents];
   [NSPasteboard.generalPasteboard setString:say(@"The Bonnie app can't use that yet: %@ Please fix it, and answer with the whole pet file again.", problem) forType:NSPasteboardTypeString];
 }
@@ -588,8 +604,7 @@ static NSString *instructions(void) {
   NSError *error;
   SMAppService *login = SMAppService.mainAppService;
   if (login.status == SMAppServiceStatusEnabled ? [login unregisterAndReturnError:&error] : [login registerAndReturnError:&error]) return;
-  [NSApp activateIgnoringOtherApps:YES];
-  [[NSAlert alertWithError:error] runModal];
+  [self ask:[NSAlert alertWithError:error]];
 }
 
 - (NSMenuItem *)add:(NSString *)title to:(NSMenu *)menu does:(SEL)action with:(NSString *)what {
@@ -789,6 +804,8 @@ int main(int argc, char **argv) {
         suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
 
     NSNotificationCenter *center = NSWorkspace.sharedWorkspace.notificationCenter;
+    app.before = NSWorkspace.sharedWorkspace.frontmostApplication;
+    [center addObserver:app selector:@selector(activated:) name:NSWorkspaceDidActivateApplicationNotification object:nil];
     [center addObserverForName:NSWorkspaceScreensDidSleepNotification object:nil queue:nil
                     usingBlock:^(NSNotification *note) { asleep = true, update(); }];
     [center addObserverForName:NSWorkspaceScreensDidWakeNotification object:nil queue:nil
