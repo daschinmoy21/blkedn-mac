@@ -66,6 +66,26 @@
         "type": "github"
       }
     },
+    "bonnie": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798844245,
+        "narHash": "sha256-UzI3yT4WVYVlnuz6YmZkhetce59iw3Q1tpme1JiZArY=",
+        "ref": "refs/heads/main",
+        "rev": "740fbd86c34095412a0f1c3f6b080e6b11327a49",
+        "revCount": 4,
+        "type": "git",
+        "url": "file:///Users/daschinmoy/bonnie"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///Users/daschinmoy/bonnie"
+      }
+    },
     "bun2nix": {
       "inputs": {
         "flake-parts": [
@@ -735,6 +755,7 @@
     "root": {
       "inputs": {
         "blkedn": "blkedn",
+        "bonnie": "bonnie",
         "differ": "differ",
         "home-manager": [
           "blkedn",

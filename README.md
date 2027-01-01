@@ -10,7 +10,13 @@ Mirrored today:
 - **Fish + CLI tools**: `apps/fish.nix` and `apps/tui.nix` (fzf, zoxide, eza, fd, bat, bottom, numbat, lazygit).
 - **claude-code**: from the `llm-agents` flake, pinned to the same version as blkedn.
 
-Helix and the Linux desktop stuff (including niri) are left out; windows are plain macOS.
+- **niri's feel and keybinds**: [Rift](https://github.com/acsandmann/rift), set up in `rift.nix`. See [Window management](#window-management-rift).
+
+- **Ghostty's look** (`ghostty.nix`): see-through with a blur, no title bar. The app itself comes from Homebrew.
+- **Black-and-white theme** (`mono/`), dark and light, for Ghostty, Neovim, yazi, bat, fzf and git diffs. Mac only:
+  blkedn keeps its ayu-dark. To go back, drop `./mono` from the imports in `home.nix`.
+
+Helix and the rest of the Linux desktop stuff are left out.
 It also reuses blkedn's pinned nixpkgs, home-manager and nvf, so the Mac gets the same nvim and plugin versions.
 
 The differences from blkedn live in the "macOS overrides" block of `home.nix`:
@@ -111,6 +117,54 @@ One-off in the current session: `fish_add_path ~/some/dir`.
 
 Installing tools: `nix run nixpkgs#<tool>` to try one, `nix shell nixpkgs#<tool>` for a throwaway shell, or add it to
 `home.packages` in `home.nix` to keep it.
+
+## Window management (Rift)
+
+niri only runs on Wayland, so `rift.nix` translates the binds from blkedn's `rice/niri/keybinds.nix` by hand for Rift,
+a macOS tiling window manager with a niri-style scrolling layout. Change a bind in blkedn and you have to change it here too.
+
+niri's `Mod` is **Option** and niri's `Alt` is **Command** (the same physical keys):
+
+| Keys | Does |
+|---|---|
+| `Option+H/J/K/L` | focus (add `Shift` to move the window) |
+| `Option+1..9`, `Option+U/I` | go to workspace N, next/previous |
+| `Option+Ctrl+1..9` | send the window to workspace N |
+| `Option+[` / `]` / `.` | pull a window into or out of a column |
+| three-finger swipe left/right | scroll through the columns |
+| `Option+R`, `Option+-/=` | cycle column width, resize |
+| `Option+Q` / `W` / `Shift+F` | close, float, fullscreen |
+| four-finger swipe up/down | next/previous workspace |
+| `Option+Shift+Return` | drop-down terminal |
+| `Option+C` | call Bonnie, the dog (the paw in the bar has his menu) |
+| `Option+D` | throw Bonnie a frisbee from the pointer |
+| `Option+Shift+D` | hide/show Bonnie (click to pet or wake him, drag to move him) |
+| `Option+X`, or three fingers up (down closes it) | overview |
+| `Option+Return` / `B` / `F`, `Option+Ctrl+N` | Ghostty, Helium, Finder, Obsidian |
+| `Option+Z` | turn tiling off/on for this desktop |
+| `Option+Shift+B` | flip macOS, Ghostty and Neovim between dark and light |
+| `Option+Shift+/` | cheat sheet with these keys |
+
+The top bar (`bar/`, SketchyBar) shows the workspaces, then the current one in miniature: a cell per column, filled if
+it's on screen and brightest if it's focused. Click one to go there. Right of the notch is the song playing in Sonora
+(click to play or pause, right-click to skip), then CPU, memory, network and volume, with headphones if sound goes there.
+Clicking the volume, Wi-Fi, battery or clock opens macOS's own pop-up; allow `TopBar` (in `~/Applications`) under
+Accessibility for that. The bar replaces the macOS menu bar, which is set to hide; move the pointer to the top edge to
+get it back for a moment.
+
+The full list, and the niri binds Rift can't do, are in `rift.nix`.
+
+**First run:** `brew install acsandmann/tap/rift`, then `home-manager switch --flake .#mac`, then allow `Rift` in
+System Settings > Privacy & Security > Accessibility (not listed? `+`, then pick `/opt/homebrew/opt/rift/Rift.app`).
+Allow it under Screen & System Audio Recording too: the overview needs that to draw the windows, and won't open without it.
+Update it with `brew upgrade rift`. It also needs "Displays have separate Spaces" on (the macOS default).
+Don't run a second tiling window manager next to it.
+
+Bonnie is his own app, and not on GitHub yet: `flake.nix` takes him from `~/bonnie`, so the config only builds on a Mac that
+has that folder.
+
+A switch reloads the config in the running Rift. Log: `~/Library/Logs/rift.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/org.nix-community.home.rift`
+(in fish, `(id -u)` without the `$`).
 
 ## Staying in sync with blkedn
 

@@ -7,14 +7,24 @@
 }: let
   # Defaults to this Mac's user so a plain (pure) switch works. If your username
   # differs, change it here (or pass `--impure` to read $USER instead).
-  user = let u = builtins.getEnv "USER"; in
-    if u == "" then "daschinmoy" else u;
+  user = let
+    u = builtins.getEnv "USER";
+  in
+    if u == ""
+    then "daschinmoy"
+    else u;
 in {
   imports = [
     # Mirrored verbatim from the main config. Edit nvim in blkedn, not here.
     "${inputs.blkedn}/rice/nvf.nix"
     "${inputs.blkedn}/apps/fish.nix" # fish (vi keys); aliases overridden below
     "${inputs.blkedn}/apps/tui.nix" # fzf, zoxide, eza, fd, bat, bottom, numbat, lazygit
+    ./rift.nix # niri-style window manager, with blkedn's niri keybinds translated
+    ./ghostty.nix # see-through Ghostty
+    ./mono # black-and-white theme, dark and light
+    ./border.nix # line around the focused window
+    ./pets # cats in the terminal, and Bonnie the dog
+    ./bar # top bar with the Rift workspaces and columns
   ];
 
   home.username = user;
