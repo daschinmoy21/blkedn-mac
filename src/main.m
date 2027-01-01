@@ -7,48 +7,25 @@
 //
 // Opening the app again calls him. So does `Bonnie call`; there's also throw, bed, hide and menu, for keyboard
 // shortcuts. They reach the Bonnie that's already running.
+//
+// He joins you in his corner: with a laptop at his desk when you work, in front of the TV when you watch something, and
+// with his headphones on when there's music. Work takes long, so he has breaks. around.h finds out what you're doing.
+//
+// He's not the only one: any pet can be added as a text file with its pictures, see pet.h. `Bonnie check` looks one
+// over and draws it, and `Bonnie add` adds it.
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
 
-#import "art.h"
+#import "around.h"
+#import "pets.h"
 
-static const int Columns = 26, Rows = 19, Scale = 3;
 static const double Width = Columns * Scale, Height = Rows * Scale;
 static const double Side = 15, Above = 42;                   // room for the frisbee in his mouth, and for the parachute
 static const NSSize Disc = {13 * Scale, 5 * Scale};
 static const double Stroll = 75, Trot = 210, Run = 640;      // points a second
 static const double Jump = 78, Leap = 0.3, Arc = 90;         // how high he jumps, seconds up and down, the throw's curve
 
-static CGImageRef image(NSString *art) {
-  NSArray<NSString *> *rows = [art componentsSeparatedByString:@"\n"];
-  int width = (int)rows[0].length, height = (int)rows.count;
-  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-  CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-  for (int y = 0; y < height; y++)
-    for (int x = 0; x < width; x++) {
-      unsigned color = 0x140c08;
-      switch ([rows[y] characterAtIndex:x]) {
-      case '.': continue;
-      case 'o': color = 0xc07a45; break;
-      case 'd': color = 0x754a30; break;
-      case 'w': color = 0xf6f0e6; break;
-      case 'm': color = 0x41383a; break;
-      case 'e': color = 0xffc884; break;
-      case 'p': color = 0xff8fa3; break;
-      case 'h': color = 0xff4d6d; break;
-      case 'f': color = 0xff5a3c; break;
-      case 's': color = 0x8f8f8f; break;
-      }
-      CGContextSetRGBFillColor(context, (color >> 16) / 255.0, (color >> 8 & 255) / 255.0, (color & 255) / 255.0, 1);
-      CGContextFillRect(context, CGRectMake(x, height - 1 - y, 1, 1));
-    }
-  CGImageRef result = CGBitmapContextCreateImage(context);
-  CGContextRelease(context), CGColorSpaceRelease(space);
-  return result;
-}
-
-#ifndef NO_MAIN
 // How often he visits, and how long he sleeps: the shortest and the longest time, in minutes.
 static const struct {
   __unsafe_unretained NSString *name;
@@ -61,12 +38,12 @@ static const struct {
 };
 static const int Choices = sizeof Visits / sizeof *Visits;
 
-static enum { Away, Peeking, Going, Sniffing, Sitting, Bowing, Spinning, Sleeping, Stretching, Fetching, Happy, Carried, Falling, Floating } state;
-enum { Walking1, Walking2, Sitting1, Sitting2, Twitching, Napping1, Napping2, Running1, Running2, Sniffing1, Sniffing2, Bowing1, Bowing2, Frames };
-static CGImageRef frames[Frames][2], discs[2]; // each with his eyes open and closed
+static enum { Away, Peeking, Going, Sniffing, Sitting, Bowing, Spinning, Sleeping, Stretching, Fetching, Happy, Carried, Falling, Floating, Joining } state;
+static Pet *pet;
+static CGImageRef discs[2], scenes[2][3], frames[Frames][2]; // each with his eyes open and closed
 static int showing; // the frame on screen
-static NSPanel *panel, *flying;
-static CALayer *dog, *heart, *woof, *parachute, *toy, *disc; // toy is the frisbee in his mouth, disc the one in the air
+static NSPanel *panel, *flying, *furniture;
+static CALayer *dog, *heart, *woof, *parachute, *toy, *disc, *notes[2], *scene; // toy is the frisbee in his mouth, disc the one in the air
 static CADisplayLink *ticker;
 static NSRect screen;                   // y is the ground
 static double x, y, falling, direction; // y is how high he is above the ground
@@ -80,7 +57,10 @@ static struct {
 static int next, planned;
 static int pets, caught; // in a row
 static double bed = -1;  // where he sleeps, if it's not the corner
-static bool sleepy;      // he was picked up in his sleep
+static int settled;      // Sleeping or Joining, if that's what he was doing when he was picked up
+static bool music;       // is playing
+static int doing;        // what you are: Work, Film or Nothing
+static double shift, rested; // until when he works, and when his break is over
 static struct {
   NSPoint from, to; // above the ground
   double dog, began, takes;
@@ -88,7 +68,6 @@ static struct {
 static bool bored, held, hidden, asleep; // bored: he has already sat down for this pointer
 static int chain;                        // the current chain of steps; an older one stops
 
-static NSString *drawing(int frame) { return (NSString *const[]){Walk1, Walk2, Sit1, Sit2, Sit3, Nap1, Nap2, Run1, Run2, Sniff1, Sniff2, Bow1, Bow2}[frame]; }
 static double idle(void) { return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType); }
 static bool chance(int percent) { return arc4random_uniform(100) < (unsigned)percent; }
 static double between(double low, double high) { return low + (high - low) * arc4random_uniform(1001) / 1000; }
@@ -96,10 +75,14 @@ static double between(double low, double high) { return low + (high - low) * arc
 static int visits(void) { return MIN(MAX((int)[NSUserDefaults.standardUserDefaults integerForKey:@"visits"], 0), Choices - 1); }
 static double gap(void) { return isinf(Visits[visits()].least) ? INFINITY : between(Visits[visits()].least, Visits[visits()].most) * 60; }
 
+// What he does along with you.
+static int joined(void) { return doing == Work && now < rested ? Nothing : doing; }
+static bool joins(void) { return music || joined(); }
+
 // Where his mouth is, from his bottom left corner.
 static NSPoint mouth(int frame) {
-  double column = frame >= Sitting1 && frame <= Twitching ? 22 : 23.5, row = frame == Running2 ? 10.5 : 9.5;
-  return NSMakePoint((direction > 0 ? column : Columns - column) * Scale, (Rows - row) * Scale);
+  NSPoint at = pet->mouths[frame];
+  return NSMakePoint((direction > 0 ? at.x : Columns - at.x) * Scale, (Rows - at.y) * Scale);
 }
 
 // Takes clicks only while the pointer is on him. By itself, macOS would also count the gaps around him.
@@ -107,7 +90,7 @@ static void aim(NSPoint pointer) {
   double column = (pointer.x - x) / Scale, row = (Height - (pointer.y - NSMinY(screen) - y)) / Scale;
   if (direction < 0) column = Columns - column;
   bool on = held;
-  NSArray<NSString *> *rows = [drawing(showing) componentsSeparatedByString:@"\n"];
+  NSArray<NSString *> *rows = [pet->art[showing] componentsSeparatedByString:@"\n"];
   for (int dy = -1; dy <= 1 && !on; dy++)
     for (int dx = -1; dx <= 1 && !on; dx++) {
       int c = (int)floor(column) + dx, r = (int)floor(row) + dy;
@@ -116,11 +99,23 @@ static void aim(NSPoint pointer) {
   if (panel.ignoresMouseEvents == on) panel.ignoresMouseEvents = !on;
 }
 
+// The desk or the TV in front of him.
+static void furnish(int what) {
+  if (!what) return [furniture orderOut:nil];
+  CGImageRef picture = scenes[what - Work][(int)(now / 1.6) % 3];
+  double width = CGImageGetWidth(picture) * Scale, height = CGImageGetHeight(picture) * Scale;
+  scene.contents = (__bridge id)picture;
+  scene.affineTransform = CGAffineTransformMakeScale(direction, 1);
+  scene.frame = NSMakeRect(0, 0, width, height);
+  [furniture setFrame:NSMakeRect(round(direction > 0 ? x + Width - 9 : x + 9 - width), NSMinY(screen), width, height) display:NO];
+  if (!furniture.visible) [furniture orderFrontRegardless];
+}
+
 static void move(void) { [panel setFrameOrigin:NSMakePoint(round(x - Side), NSMinY(screen) + round(y))]; }
 
 static void draw(int frame) {
   showing = frame;
-  double left = until - now;
+  double left = until - now, top = Height - pet->top * Scale;
   NSPoint holds = mouth(frame);
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
@@ -129,13 +124,20 @@ static void draw(int frame) {
   dog.affineTransform = CGAffineTransformMakeScale(direction, 1);
   toy.position = CGPointMake(Side + holds.x, holds.y);
   heart.opacity = state == Happy || state == Spinning ? MIN(1, left * 2.5) : 0;
-  heart.position = CGPointMake(Side + Width / 2 + direction * 18, Height + 21 - left * 9);
+  heart.position = CGPointMake(Side + Width / 2 + direction * 18, top + 21 - left * 9);
   woof.hidden = state != Bowing || fmod(left, 0.8) < 0.3;
-  woof.position = CGPointMake(Side + Width / 2 + direction * 8, Height + 6);
+  woof.position = CGPointMake(Side + Width / 2 + direction * 8, top + 6);
+  for (int i = 0; i < 2; i++) { // one after the other, up from his headphones
+    double part = fmod(now / 2.4 + i * 0.5, 1);
+    notes[i].hidden = state != Joining || !music || joined() == Film;
+    notes[i].opacity = MIN(1, (1 - part) * 2);
+    notes[i].position = CGPointMake(Side + Width / 2 + direction * (i ? -14 : 32) + round(sin(part * 9) * 2) * 2, top + round(part * 11) * 2);
+  }
   parachute.hidden = state != Floating;
   parachute.position = CGPointMake(Side + Width / 2 - direction * 6, 10 * Scale); // on his back
   double size = MIN(1, 0.2 + (now - opened) * 4);
   parachute.affineTransform = CGAffineTransformMakeScale(size, size);
+  furnish(state == Joining ? joined() : Nothing);
   [CATransaction commit];
   move();
 }
@@ -159,7 +161,7 @@ static void standOn(NSPoint point) {
   [ticker addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
-static void gone(void) { state = Away, until = now + gap(), [panel orderOut:nil], [flying orderOut:nil]; }
+static void gone(void) { state = Away, until = now + gap(), [panel orderOut:nil], [flying orderOut:nil], [furniture orderOut:nil]; }
 
 static double edge(double way) { return way < 0 ? NSMinX(screen) - Width - Side : NSMaxX(screen) + Side; } // just out of view
 
@@ -177,14 +179,17 @@ static void then(int what, double value, double pace) { plan[planned].state = wh
 
 static void sleepHere(void) { state = Sleeping, y = 0, until = now + gap(); }
 
-static void toBed(void) {
+static double spot(void) {
   double corner = NSMaxX(screen) - Width - 8;
-  forget(), then(Going, bed < 0 ? corner : MIN(MAX(bed, NSMinX(screen)), corner), Trot), then(Sleeping, gap(), 0);
+  return bed < 0 ? corner : MIN(MAX(bed, NSMinX(screen)), corner);
 }
 
-// On to the next thing he planned. With nothing left to do, he's off, or off to bed.
+static void toBed(void) { forget(), then(Going, spot(), Trot), then(Sleeping, gap(), 0); }
+
+// On to the next thing he planned. With nothing left to do, he joins you, or he's off, or off to bed.
 static void proceed(void) {
-  if (next == planned) {
+  if (next == planned && joins()) forget(), then(Going, spot(), Trot), then(Joining, 0, 0);
+  else if (next == planned) {
     if (isinf(Visits[visits()].least) || (idle() < 180 && chance(50))) return leave(toy.hidden && chance(40) ? Trot : Run);
     toBed();
   }
@@ -260,6 +265,7 @@ static void visit(void) {
   x = edge(-way), y = 0, direction = way, pets = caught = 0;
   forget(), carry(false);
   [panel orderFrontRegardless];
+  if (joins()) return x = edge(spot() < NSMidX(screen) ? -1 : 1), proceed();
   if (idle() > 180) return x = edge(1), proceed(); // you're away, so straight to bed
   if (chance(40)) return throw(NSMakePoint(edge(-way), 150), way > 0 ? left + between(0.4, 0.8) * width : left + between(0.2, 0.6) * width);
 
@@ -303,10 +309,10 @@ static void fetch(void) {
   y = fabs(leap) < 1 ? Jump * (1 - leap * leap) : 0;
   draw(y > 0 ? Running1 : time < 0.3 ? Walking2 : Running1 + (int)(time * 10) % 2);
   if (leap < 1) return;
-  // Got it! Now he shows it to you, or he's off with it. After a few in a row he needs a breather.
+  // Got it! Now he shows it to you, or he's off with it, unless he was with you. After a few in a row he needs a breather.
   bool tired = ++caught % 4 == 0;
   if (tired) then(Sleeping, 6, 0), then(Sitting, 1, 0);
-  if ((tired || chance(40)) && x > NSMinX(screen) && x < NSMaxX(screen) - Width) sit(2.5);
+  if ((tired || joins() || chance(40)) && x > NSMinX(screen) && x < NSMaxX(screen) - Width) sit(2.5);
   else forget(), head(edge(direction), Run);
 }
 
@@ -319,7 +325,7 @@ static double step(void) {
   if (!near) bored = false;
   switch (state) {
   case Away:
-    if (now < until) return MIN(until - now, 30);
+    if (now < until && !(joins() && !isinf(Visits[visits()].least))) return MIN(until - now, 30);
     visit();
     return 0;
   case Peeking: { // out, back a little, and out again
@@ -360,6 +366,16 @@ static double step(void) {
     draw(Napping1 + (int)(now / 1.5) % 2);
     if (now > until && idle() < 180) state = Stretching, until = now + 1.5, next == planned ? then(Sitting, 3, 0) : (void)0;
     return 0.25;
+  case Joining: {
+    int with = joined();
+    if (!toy.hidden) carry(false);
+    if (with) direction = x + Width / 2 > NSMidX(screen) ? -1 : 1; // there's more room on that side
+    else if (fabs(off) > Width) direction = off < 0 ? -1 : 1;
+    draw((music && with != Film ? Music1 : Sitting1) + (int)(now * (with == Film ? 0.8 : 2)) % 2); // to the beat, more or less
+    if (with == Work && now > shift) rested = now + gap(), shift = rested + gap();
+    if (!joins()) sit(3);
+    return 0.125;
+  }
   case Stretching:
     draw(Bowing1);
     if (now > until) proceed();
@@ -390,7 +406,8 @@ static double step(void) {
     if (y <= 0) {
       y = 0;
       falling = falling < -270 ? falling * -0.35 : 0;
-      if (falling == 0 && sleepy) bed = x, sleepHere();
+      if (falling == 0 && settled == Sleeping) bed = x, sleepHere();
+      else if (falling == 0 && settled == Joining) bed = x, state = Joining;
       else if (falling == 0) sit(2);
     } else if (falling < -380) state = Floating, opened = now; // he was dropped from high up
     draw(Walking2);
@@ -399,7 +416,7 @@ static double step(void) {
     falling += (-170 - falling) * MIN(1, 8 * passed); // the parachute slows him down
     y += falling * passed;
     x = MIN(MAX(x + cos((now - opened) * 2.2) * 45 * passed, NSMinX(screen)), NSMaxX(screen) - Width); // swaying
-    if (y <= 0) leave(Run);
+    if (y <= 0) joins() ? forget(), proceed() : leave(Run);
     draw(y > 0 ? Walking1 + (int)(now * 3) % 2 : Running2);
     return 0;
   }
@@ -422,8 +439,51 @@ static void update(void) {
   else ticker.paused = YES;
 }
 
+// Called every few seconds. He waits a little before he joins in or stops: sounds can be short, there are pauses
+// between songs, and you may only be looking something up.
+static void look(void) {
+  static int plays, silent, maybe, times;
+  bool alone = hidden || asleep || [NSUserDefaults.standardUserDefaults boolForKey:@"alone"], on = !alone && musicPlays();
+  int seems = alone ? Nothing : activity();
+  now = CACurrentMediaTime();
+  bool before = joins();
+  plays = on ? plays + 1 : 0, silent = on ? 0 : silent + 1;
+  times = seems == maybe ? times + 1 : 1, maybe = seems;
+  music = !alone && (music ? silent < 4 : plays > 1);
+  if (doing != seems && (alone || times >= (seems == Film ? 2 : 5))) doing = seems, shift = MAX(now, rested) + gap();
+  if (before || !joins()) return;
+  if (state == Away) update();
+  else if (state == Sleeping && (music || doing == Film)) state = Joining, update(); // work can wait
+}
+
+// Another pet, from now on. This one's pictures stay until the next step.
+static void wear(Pet *chosen) {
+  pet = chosen;
+  for (int i = 0; i < Frames; i++)
+    for (int shut = 0; shut < 2; shut++) CGImageRelease(frames[i][shut]), frames[i][shut] = picture(pet, i, shut);
+  CGImageRef says = bubble(pet);
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  woof.contents = (__bridge id)says;
+  woof.bounds = CGRectMake(0, 0, CGImageGetWidth(says) * 2, CGImageGetHeight(says) * 2);
+  [CATransaction commit];
+  CGImageRelease(says);
+}
+
+// The one that's chosen, or else Bonnie.
+static Pet *current(void) {
+  NSString *name = [NSUserDefaults.standardUserDefaults stringForKey:@"pet"];
+  Pet *found = nil;
+  for (Pet *each in allPets())
+    if ([each->name isEqual:name] || (!found && [each->name isEqual:@"Bonnie"])) found = each;
+  return found ?: allPets().firstObject;
+}
+
 static void command(NSString *what) {
-  if ([what isEqual:@"throw"]) throwFromPointer();
+  if ([what hasPrefix:@"pet "]) { // this one's turn
+    [NSUserDefaults.standardUserDefaults setObject:[what substringFromIndex:4] forKey:@"pet"];
+    held = false, gone(), wear(current()), call();
+  } else if ([what isEqual:@"throw"]) throwFromPointer();
   else if ([what isEqual:@"bed"]) goToBed();
   else if ([what isEqual:@"hide"] && !hidden) held = false, hidden = true;
   else call(); // also to show him again
@@ -432,6 +492,15 @@ static void command(NSString *what) {
 
 static NSString *const Commands = @"io.github.daschinmoy21.bonnie.command";
 static const double Bar = 36; // the menu bar, or whatever is there instead
+
+// What to tell an AI, so that it draws a pet: the skill, and Bonnie as an example.
+static NSString *instructions(void) {
+  NSString *skill = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"SKILL" withExtension:@"md"] encoding:NSUTF8StringEncoding error:nil];
+  NSString *bonnie = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"Bonnie" withExtension:@"pet" subdirectory:@"Pets"] encoding:NSUTF8StringEncoding error:nil];
+  NSRange start = [skill rangeOfString:@"\n# "]; // after what's only for Claude Code
+  return say(@"I'm attaching photos of my pet. Please draw it for the Bonnie app, as explained here. Answer with the whole pet file in one code block.\n%@\n## Bonnie.pet\n\n```\n%@```\n",
+             start.length ? [skill substringFromIndex:start.location] : skill, bonnie);
+}
 
 @interface App : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @property NSMenu *menu;
@@ -442,8 +511,78 @@ static const double Bar = 36; // the menu bar, or whatever is there instead
 - (void)command:(NSMenuItem *)sender { command(sender.representedObject); }
 - (void)visits:(NSMenuItem *)sender {
   [NSUserDefaults.standardUserDefaults setInteger:sender.tag forKey:@"visits"];
-  now = CACurrentMediaTime();
+  now = CACurrentMediaTime(), rested = 0, shift = now + gap();
   if (state == Away || state == Sleeping) until = now + gap(), update();
+}
+- (void)alone:(NSMenuItem *)sender {
+  [NSUserDefaults.standardUserDefaults setBool:sender.state == NSControlStateValueOn forKey:@"alone"];
+  look();
+}
+
+- (void)choose:(NSButton *)sender {
+  [sender.enclosingMenuItem.menu cancelTracking];
+  NSString *name = sender.title;
+  dispatch_async(dispatch_get_main_queue(), ^{ command(say(@"pet %@", name)); });
+}
+- (void)addPet:(id)sender {
+  NSPasteboard *clipboard = NSPasteboard.generalPasteboard;
+  NSString *copied = [clipboard stringForType:NSPasteboardTypeString];
+  Pet *found = copied.length < 1 << 20 && ![copied isEqual:instructions()] ? parse(copied ?: @"", NULL) : nil;
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = found ? say(@"Add %@?", found->name) : @"Add your own pet";
+  alert.informativeText = found ? say(@"You've copied a pet called %@.", found->name)
+                                : @"An AI like Claude can draw your pet from photos.\n\n1. Click Copy Instructions.\n2. Paste them into a new chat, and attach a few photos of your pet.\n"
+                                  @"3. Copy the whole answer, come back to Add a Pet, and click Paste Pet.\n\nIf someone gave you a .pet file, just open it.";
+  if (found) alert.icon = enlarged(picture(found, Sitting1, false), 4);
+  [alert addButtonWithTitle:found ? say(@"Add %@", found->name) : @"Copy Instructions"];
+  if (!found) [alert addButtonWithTitle:@"Paste Pet"];
+  [alert addButtonWithTitle:@"Cancel"];
+  [NSApp activateIgnoringOtherApps:YES];
+  NSModalResponse answer = [alert runModal];
+  if (!found && answer == NSAlertFirstButtonReturn) [clipboard clearContents], [clipboard setString:instructions() forType:NSPasteboardTypeString];
+  else if (answer == (found ? NSAlertFirstButtonReturn : NSAlertSecondButtonReturn)) [self take:found ? copied : [clipboard stringForType:NSPasteboardTypeString] ?: @""];
+}
+// Adds a pet from its text, and brings it on.
+- (void)take:(NSString *)text {
+  NSString *problem;
+  Pet *new = [text isEqual:instructions()] ? nil : parse(text, &problem);
+  if (new) problem = keep(new, text);
+  if (new && !problem) return command(say(@"pet %@", new->name));
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = new ? @"The pet couldn't be saved" : @"That isn't a finished pet yet";
+  alert.informativeText = problem ?: @"What you've copied is still the instructions. Copy the AI's answer first.";
+  [alert addButtonWithTitle:@"OK"];
+  if (!new && problem) [alert addButtonWithTitle:@"Copy for the AI"].toolTip = @"Paste it into the same chat, to have it fixed";
+  [NSApp activateIgnoringOtherApps:YES];
+  if ([alert runModal] != NSAlertSecondButtonReturn) return;
+  [NSPasteboard.generalPasteboard clearContents];
+  [NSPasteboard.generalPasteboard setString:say(@"The Bonnie app can't use that yet: %@ Please fix it, and answer with the whole pet file again.", problem) forType:NSPasteboardTypeString];
+}
+- (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)files {
+  for (NSURL *file in files) [self take:[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil] ?: @""];
+}
+- (void)removePet:(id)sender {
+  [NSFileManager.defaultManager trashItemAtURL:fileFor(pet) resultingItemURL:nil error:nil];
+  gone(), wear(current()), update();
+}
+// All of them side by side, to pick one.
+- (NSView *)picker:(NSArray<Pet *> *)pets {
+  const int across = MIN((int)pets.count, 3), down = ((int)pets.count + 2) / 3;
+  const double wide = 96, high = 84;
+  NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, across * wide + 20, down * high + 8)];
+  for (int i = 0; i < (int)pets.count; i++) {
+    CGImageRef small = picture(pets[i], Sitting1, false);
+    NSButton *button = [NSButton buttonWithTitle:pets[i]->name image:enlarged(small, 3) target:self action:@selector(choose:)];
+    CGImageRelease(small);
+    button.imagePosition = NSImageAbove;
+    button.bordered = NO;
+    button.frame = NSMakeRect(10 + i % 3 * wide + 2, 4 + (down - 1 - i / 3) * high + 2, wide - 4, high - 4);
+    button.wantsLayer = YES;
+    button.layer.cornerRadius = 8;
+    if ([pets[i]->name isEqual:pet->name]) button.layer.backgroundColor = [NSColor colorWithWhite:0.5 alpha:0.3].CGColor;
+    [view addSubview:button];
+  }
+  return view;
 }
 - (void)login:(NSMenuItem *)sender {
   NSError *error;
@@ -461,10 +600,22 @@ static const double Bar = 36; // the menu bar, or whatever is there instead
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
   [menu removeAllItems];
-  [self add:hidden ? @"Show Bonnie" : state == Sleeping ? @"Wake Bonnie" : @"Call Bonnie" to:menu does:@selector(command:) with:@"call"];
+  [self add:say(hidden ? @"Show %@" : state == Sleeping ? @"Wake %@" : @"Call %@", pet->name) to:menu does:@selector(command:) with:@"call"];
   [self add:@"Throw a Frisbee" to:menu does:@selector(command:) with:@"throw"];
   if (state != Sleeping) [self add:@"Send to Bed" to:menu does:@selector(command:) with:@"bed"];
-  if (!hidden) [self add:@"Hide Bonnie" to:menu does:@selector(command:) with:@"hide"];
+  if (!hidden) [self add:say(@"Hide %@", pet->name) to:menu does:@selector(command:) with:@"hide"];
+  [self add:@"Works, Watches and Listens With You" to:menu does:@selector(alone:) with:nil].state = ![NSUserDefaults.standardUserDefaults boolForKey:@"alone"];
+
+  [menu addItem:NSMenuItem.separatorItem];
+  NSArray *pets = allPets();
+  if (pets.count > 1) {
+    [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Choose Your Pet"]];
+    [menu addItem:[NSMenuItem new]];
+    menu.itemArray.lastObject.view = [self picker:pets];
+  }
+  [self add:@"Add a Pet…" to:menu does:@selector(addPet:) with:nil];
+  if (isYours(pet)) [self add:say(@"Move %@ to the Trash", pet->name) to:menu does:@selector(removePet:) with:nil];
+
   [menu addItem:NSMenuItem.separatorItem];
   [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Visits"]];
   for (int i = 0; i < Choices; i++) {
@@ -480,6 +631,7 @@ static const double Bar = 36; // the menu bar, or whatever is there instead
 
 // From another program, at the pointer.
 - (void)received:(NSNotification *)note {
+  if ([note.object hasPrefix:@"site "]) return (void)(site = [[note.object substringFromIndex:5] intValue]);
   if (![note.object isEqual:@"menu"]) return command(note.object);
   NSPoint at = NSEvent.mouseLocation;
   for (NSScreen *screen in NSScreen.screens)
@@ -503,7 +655,7 @@ static App *app;
 - (void)mouseDown:(NSEvent *)event {
   grip = event.locationInWindow;
   held = true;
-  sleepy = state == Sleeping;
+  settled = state == Sleeping || state == Joining ? state : Away;
   [flying orderOut:nil];
   forget(), state = Sitting, update(); // hold still
 }
@@ -571,6 +723,22 @@ int main(int argc, char **argv) {
       [others postNotificationName:Commands object:option userInfo:nil deliverImmediately:YES];
       return 0;
     }
+    if ([option isEqual:@"title"]) { // only what it's for gets sent, as others could read along
+      NSString *title = [[NSString alloc] initWithData:[NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile] encoding:NSUTF8StringEncoding];
+      [others postNotificationName:Commands object:say(@"site %d", purpose(title ?: @"")) userInfo:nil deliverImmediately:YES];
+      return 0;
+    }
+    if ([@[@"check", @"add"] containsObject:option]) {
+      NSString *problem = @"Say which file.";
+      Pet *given = argc > 2 ? load([NSURL fileURLWithPath:@(argv[2])], &problem) : nil;
+      if (given && [option isEqual:@"add"]) {
+        problem = keep(given, [NSString stringWithContentsOfFile:@(argv[2]) encoding:NSUTF8StringEncoding error:nil]);
+        if (!problem) [others postNotificationName:Commands object:say(@"pet %@", given->name) userInfo:nil deliverImmediately:YES];
+      } else if (given && argc > 3 && !sheet(given, @(argv[3]))) problem = @"The picture couldn't be saved.";
+      if (given) printf("%s", given->notes.UTF8String);
+      if (problem) return fprintf(stderr, "%s\n", problem.UTF8String), 1;
+      return printf("%s is %s.\n", given->name.UTF8String, [option isEqual:@"add"] ? "here" : "fine"), 0;
+    }
     // There's only one Bonnie. The one launchd starts stays; any other lets the one that's there know.
     NSString *identifier = NSBundle.mainBundle.bundleIdentifier;
     for (NSRunningApplication *other in identifier ? [NSRunningApplication runningApplicationsWithBundleIdentifier:identifier] : @[]) {
@@ -585,26 +753,27 @@ int main(int argc, char **argv) {
 
     [NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"visits" : @1}];
-    for (int i = 0; i < Frames; i++) {
-      frames[i][0] = image(drawing(i));
-      frames[i][1] = image([drawing(i) stringByReplacingOccurrencesOfString:@"e" withString:@"m"]);
-    }
-    discs[0] = image(Disc1), discs[1] = image(Disc2);
+    discs[0] = image(Disc1, props()), discs[1] = image(Disc2, props());
 
     panel = window(NSMakeSize(Width + 2 * Side, Height + Above));
-    parachute = layer(panel, NSMakeSize(26 * Scale, 22 * Scale), image(Parachute));
+    parachute = layer(panel, NSMakeSize(26 * Scale, 22 * Scale), image(Parachute, props()));
     parachute.anchorPoint = CGPointMake(0.5, 0);
     parachute.hidden = YES;
     toy = layer(panel, Disc, discs[0]); // behind his snout
     toy.hidden = YES;
-    dog = layer(panel, NSMakeSize(Width, Height), frames[0][0]);
+    dog = layer(panel, NSMakeSize(Width, Height), NULL);
     dog.position = CGPointMake(Side + Width / 2, Height / 2);
-    heart = layer(panel, NSMakeSize(7 * 2, 6 * 2), image(Heart));
+    heart = layer(panel, NSMakeSize(7 * 2, 6 * 2), image(Heart, props()));
     heart.opacity = 0;
-    CGImageRef bark = image(Woof);
-    woof = layer(panel, NSMakeSize(CGImageGetWidth(bark) * 2, CGImageGetHeight(bark) * 2), bark);
+    woof = layer(panel, NSZeroSize, NULL);
     woof.anchorPoint = CGPointMake(0.5, 0);
     woof.hidden = YES;
+    for (int i = 0; i < 2; i++) notes[i] = layer(panel, NSMakeSize(8 * 2, 5 * 2), image(Note, props())), notes[i].hidden = YES;
+    wear(current());
+    furniture = window(NSMakeSize(1, 1));
+    scene = layer(furniture, NSZeroSize, NULL);
+    NSString *const drawn[2][3] = {{Desk1, Desk2, Desk3}, {Set1, Set2, Set3}};
+    for (int i = 0; i < 6; i++) scenes[i / 3][i % 3] = image(drawn[i / 3][i % 3], props());
     flying = window(Disc);
     disc = layer(flying, Disc, discs[0]);
 
@@ -629,9 +798,9 @@ int main(int argc, char **argv) {
                                                 usingBlock:^(NSNotification *note) {
                                                   held = false, bed = -1, gone(), update();
                                                 }];
+    [NSTimer scheduledTimerWithTimeInterval:4 repeats:YES block:^(NSTimer *timer) { look(); }].tolerance = 1;
     if (isinf(gap())) until = INFINITY; // otherwise he comes to say hello
     update();
     [NSApp run];
   }
 }
-#endif

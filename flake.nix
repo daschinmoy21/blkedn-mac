@@ -11,11 +11,15 @@
     packages.aarch64-darwin.default = pkgs.runCommandCC "bonnie" {meta.mainProgram = "bonnie";} ''
       app=$out/Applications/Bonnie.app/Contents
       mkdir -p $app/MacOS $app/Resources $out/bin
-      $CC -fobjc-arc -O2 -Wall -Werror -framework Cocoa -framework QuartzCore -framework ServiceManagement \
+      $CC -fobjc-arc -O2 -Wall -Werror -framework Cocoa -framework CoreAudio -framework IOKit -framework QuartzCore -framework ServiceManagement \
         ${./src}/main.m -o $app/MacOS/Bonnie
       cp ${./Info.plist} $app/Info.plist
       cp ${./Bonnie.icns} $app/Resources/Bonnie.icns
-      ln -s $app/MacOS/Bonnie $out/bin/bonnie
+      cp ${./.claude/skills/add-a-pet/SKILL.md} $app/Resources/SKILL.md
+      cp -r ${./pets} $app/Resources/Pets
+      # Not a link, or he wouldn't find what's in his app.
+      printf '#!/bin/sh\nexec "%s" "$@"\n' $app/MacOS/Bonnie > $out/bin/bonnie
+      chmod +x $out/bin/bonnie
     '';
   };
 }
