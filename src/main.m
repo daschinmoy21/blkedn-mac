@@ -43,7 +43,7 @@ static Pet *pet;
 static CGImageRef discs[2], scenes[2][3], frames[Frames][2]; // each with his eyes open and closed
 static int showing; // the frame on screen
 static NSPanel *panel, *flying, *furniture;
-static CALayer *dog, *heart, *woof, *parachute, *toy, *disc, *notes[2], *scene; // toy is the frisbee in his mouth, disc the one in the air
+static CALayer *dog, *heart, *woof, *parachute, *toy, *disc, *notes[2], *snores[3], *scene; // toy is the frisbee in his mouth, disc the one in the air
 static CADisplayLink *ticker;
 static NSRect screen;                   // y is the ground
 static double x, y, falling, direction; // y is how high he is above the ground
@@ -58,6 +58,7 @@ static int next, planned;
 static int pets, caught; // in a row
 static double bed = -1;  // where he sleeps, if it's not the corner
 static int settled;      // Sleeping or Joining, if that's what he was doing when he was picked up
+static bool sent;        // to bed, by you
 static bool music;       // is playing
 static int doing;        // what you are: Work, Film or Nothing
 static double shift, rested; // until when he works, and when his break is over
@@ -132,6 +133,13 @@ static void draw(int frame) {
     notes[i].hidden = state != Joining || !music || joined() == Film;
     notes[i].opacity = MIN(1, (1 - part) * 2);
     notes[i].position = CGPointMake(Side + Width / 2 + direction * (i ? -14 : 32) + round(sin(part * 9) * 2) * 2, top + round(part * 11) * 2);
+  }
+  for (int i = 0; i < 3; i++) { // up from his head, growing
+    double part = fmod(now / 4.5 + i / 3.0, 1), size = 7 * (part < 0.3 ? 1 : part < 0.65 ? 1.5 : 2);
+    snores[i].hidden = state != Sleeping;
+    snores[i].opacity = MIN(1, MIN(part * 8, (1 - part) * 3));
+    snores[i].bounds = CGRectMake(0, 0, size, size);
+    snores[i].position = CGPointMake(Side + Width / 2 + direction * (20 + round(part * 9) * 2), Height - pet->low * Scale + 6 + round(part * 22) * 2);
   }
   parachute.hidden = state != Floating;
   parachute.position = CGPointMake(Side + Width / 2 - direction * 6, 10 * Scale); // on his back
@@ -216,7 +224,7 @@ static void throw(NSPoint from, double to) {
 
 // Ready for something new, from just out of view if he wasn't there. Not while he's in the air or in your hand.
 static bool ready(NSPoint pointer) {
-  now = CACurrentMediaTime(), hidden = false;
+  now = CACurrentMediaTime(), hidden = sent = false;
   if (held || state == Falling || state == Floating) return false;
   [flying orderOut:nil];
   forget(), y = 0;
@@ -240,7 +248,7 @@ static void call(void) {
 
 static void goToBed(void) {
   if (!ready(NSEvent.mouseLocation)) return;
-  bored = true;
+  bored = sent = true;
   toBed(), proceed();
 }
 
@@ -364,7 +372,7 @@ static double step(void) {
   case Sleeping:
     if (!toy.hidden) carry(false);
     draw(Napping1 + (int)(now / 1.5) % 2);
-    if (now > until && idle() < 180) state = Stretching, until = now + 1.5, next == planned ? then(Sitting, 3, 0) : (void)0;
+    if (now > until && idle() < 180) sent = false, state = Stretching, until = now + 1.5, next == planned ? then(Sitting, 3, 0) : (void)0;
     return 0.25;
   case Joining: {
     int with = joined();
@@ -453,7 +461,7 @@ static void look(void) {
   if (doing != seems && (alone || times >= (seems == Film ? 2 : 5))) doing = seems, shift = MAX(now, rested) + gap();
   if (before || !joins()) return;
   if (state == Away) update();
-  else if (state == Sleeping && (music || doing == Film)) state = Joining, update(); // work can wait
+  else if (state == Sleeping && !sent) state = Joining, update();
 }
 
 // Another pet, from now on. This one's pictures stay until the next step.
@@ -670,6 +678,7 @@ static App *app;
 - (void)mouseDown:(NSEvent *)event {
   grip = event.locationInWindow;
   held = true;
+  if (state != Sleeping) sent = false;
   settled = state == Sleeping || state == Joining ? state : Away;
   [flying orderOut:nil];
   forget(), state = Sitting, update(); // hold still
@@ -784,6 +793,7 @@ int main(int argc, char **argv) {
     woof.anchorPoint = CGPointMake(0.5, 0);
     woof.hidden = YES;
     for (int i = 0; i < 2; i++) notes[i] = layer(panel, NSMakeSize(8 * 2, 5 * 2), image(Note, props())), notes[i].hidden = YES;
+    for (int i = 0; i < 3; i++) snores[i] = layer(panel, NSZeroSize, image(Snore, props())), snores[i].hidden = YES;
     wear(current());
     furniture = window(NSMakeSize(1, 1));
     scene = layer(furniture, NSZeroSize, NULL);

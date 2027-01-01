@@ -21,7 +21,7 @@ typedef uint32_t Colors[128];
   bool drawn[Frames];     // or another one stands in
   NSPoint mouths[Frames]; // column and row
   NSMutableString *notes; // what may be a mistake
-  int top;                // the row of the highest thing on it when it sits or stands
+  int top, low;           // the row of the highest thing on it when it sits or stands, and when it sleeps
   Colors colors;
   char shut[128]; // what each letter is when the eyes are closed
 }
@@ -128,10 +128,10 @@ static Pet *parse(NSString *text, NSString **problem) {
     for (int i = 0; i < Frames; i++)
       if (!pet->art[i] && pet->art[instead[i]]) pet->art[i] = pet->art[instead[i]], pet->mouths[i] = pet->mouths[instead[i]];
   if (!wrong) {
-    NSUInteger first = MIN([pet->art[Sitting1] rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@".\n"] invertedSet]].location,
-                           [pet->art[Walking1] rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@".\n"] invertedSet]].location);
-    if (first == NSNotFound) wrong = @"walk1 and sit1 are empty.";
-    else pet->top = (int)(first / (Columns + 1));
+    NSUInteger (^first)(int) = ^(int i) { return [pet->art[i] rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@".\n"] invertedSet]].location; };
+    for (int i = 0; i < Frames && !wrong; i++)
+      if (first(i) == NSNotFound) wrong = say(@"The picture %s is empty.", names[i]);
+    pet->top = (int)(MIN(first(Sitting1), first(Walking1)) / (Columns + 1)), pet->low = (int)(first(Napping1) / (Columns + 1));
   }
   if (problem) *problem = wrong;
   return wrong ? nil : pet;

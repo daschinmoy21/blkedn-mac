@@ -42,6 +42,13 @@ static NSString *const Note = @"..ffffff\n"
                               @"..f....f\n"
                               @"fff..fff\n"
                               @"fff..fff";
+static NSString *const Snore = @"#######\n"
+                               "#wwwww#\n"
+                               "####w##\n"
+                               ".##w##.\n"
+                               "##w####\n"
+                               "#wwwww#\n"
+                               "#######";
 
 // Where he works, and what he watches.
 static NSString *const Desk1 = @"....##############....\n"
