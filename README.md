@@ -8,29 +8,29 @@ Mirrored today:
 
 - **Neovim (nvf)**: `rice/nvf.nix`, including the LSPs nvf installs for its enabled languages, plus
   **Differ** (git review: `<leader>gd` changes, `<leader>gh` file history) and **Avante** (AI chat/edit, maps under `<leader>a`).
-  Avante's Claude provider reads `ANTHROPIC_API_KEY` from your environment. Put it in `~/.config/fish/local.fish`
-  (`set -gx ANTHROPIC_API_KEY ...`), never in the repo.
+  Avante uses Claude Code here, with its login, so it needs no API key.
 - **Fish + CLI tools**: `apps/fish.nix` and `apps/tui.nix` (fzf, zoxide, eza, fd, bat, bottom, numbat, lazygit).
 - **claude-code**: from the `llm-agents` flake, pinned to the same version as blkedn.
-- **Window manager**: niri can't run on macOS, so [OmniWM](https://github.com/OmniNull/OmniWM) (niri-style scrolling
-  columns) stands in, with the keybinds from `rice/niri/keybinds.nix` translated in `omniwm.nix`.
-  See [Window manager](#window-manager-omniwm).
 
-Helix and the Linux desktop stuff are left out.
+- **niri's feel and keybinds**: [Rift](https://github.com/acsandmann/rift), set up in `rift.nix`. See [Window management](#window-management-rift).
+
+- **Ghostty's look** (`ghostty.nix`): see-through with a blur, no title bar. The app itself comes from Homebrew.
+- **Black-and-white theme** (`mono/`), dark and light, for Ghostty, Neovim, yazi, bat, fzf and git diffs. Mac only:
+  blkedn keeps its ayu-dark. To go back, drop `./mono` from the imports in `home.nix`.
+
+Helix and the rest of the Linux desktop stuff are left out.
 It also reuses blkedn's pinned nixpkgs, home-manager and nvf, so the Mac gets the same nvim and plugin versions.
 
 The differences from blkedn live in the "macOS overrides" block of `home.nix`:
 Wayland/X11 clipboard providers are turned off (nvim uses `pbcopy`), `wl-clipboard` is stubbed out,
 and the fish aliases (`build`, `update`, ...) run `home-manager` instead of `nh os switch`.
-`omniwm.nix` is the one module written here instead of imported.
 
 ## First time on the Mac
 
-Starting from a new Mac? Do these in order (Apple Silicon, macOS 26 or later for the window manager).
+Starting from a new Mac? Do these in order (Apple Silicon).
 Home-manager needs no separate install: step 4 runs it straight from GitHub, and it then manages itself.
 
-Already set up and just want the latest? Skip to [Staying in sync with blkedn](#staying-in-sync-with-blkedn),
-then do step 6 if OmniWM is new to that Mac.
+Already set up and just want the latest? Skip to [Staying in sync with blkedn](#staying-in-sync-with-blkedn).
 
 **1. Install Nix** (skip if `nix --version` already works). The official installer, from <https://nixos.org/download/>:
 
@@ -67,7 +67,6 @@ nix run home-manager/master -- switch --flake .#mac -b backup
 - `-b backup` renames any existing conflicting dotfile (e.g. `~/.config/nvim`) to `*.backup` instead of failing.
 - The first run downloads and builds a lot; later runs are fast.
 - If it warns about untrusted substituters, add your user to `trusted-users` in `/etc/nix/nix.conf` (or ignore it; it just builds more locally).
-- OmniWM (the window manager) opens a permissions window at the end of this step. That is step 6; it can wait.
 
 **5. Use it.** Open a new terminal and run `nvim`. Run `fish` to try the shell. From now on `home-manager` is on your PATH:
 
@@ -78,17 +77,7 @@ home-manager switch --flake ~/blkedn-mac#mac
 Inside fish that command is just `build` (and `update` also bumps the flake inputs). Those are fish aliases, so they
 don't exist in zsh.
 
-**6. Set up the window manager.** In the window OmniWM opened, grant **Accessibility** and **Input Monitoring**,
-click **Start OmniWM**, then apply the niri keybinds once:
-
-```sh
-omniwm-apply
-```
-
-`Option+1-9` now switches workspaces. Details, the full keybind table and troubleshooting are under
-[Window manager](#window-manager-omniwm).
-
-**7. Launcher (optional).** Raycast on `Cmd+Space` is not installed by this repo. Install it yourself, and free the
+**6. Launcher (optional).** Raycast on `Cmd+Space` is not installed by this repo. Install it yourself, and free the
 chord first in System Settings > Keyboard > Keyboard Shortcuts > Spotlight.
 
 ### Making fish your shell (optional)
@@ -131,79 +120,61 @@ One-off in the current session: `fish_add_path ~/some/dir`.
 Installing tools: `nix run nixpkgs#<tool>` to try one, `nix shell nixpkgs#<tool>` for a throwaway shell, or add it to
 `home.packages` in `home.nix` to keep it.
 
-## Window manager (OmniWM)
+## Window management (Rift)
 
-`omniwm.nix` installs OmniWM, starts it at login (launchd) and applies the niri keybinds and layout settings.
-Needs macOS 26+ on Apple Silicon.
+niri only runs on Wayland, so `rift.nix` translates the binds from blkedn's `rice/niri/keybinds.nix` by hand for Rift,
+a macOS tiling window manager with a niri-style scrolling layout. Change a bind in blkedn and you have to change it here too.
 
-niri's `Mod` (Super) is **Option** and niri's `Alt` is **Command**: the same physical keys on a Mac keyboard.
-Both are one-line variables at the top of `omniwm.nix`.
+niri's `Mod` is **Option** and niri's `Alt` is **Command** (the same physical keys):
 
-### First run
+| Keys | Does |
+|---|---|
+| `Option+H/J/K/L` | focus (add `Shift` to move the window) |
+| `Option+1..9`, `Option+U/I` | go to workspace N, next/previous |
+| `Option+Ctrl+1..9` | send the window to workspace N |
+| `Option+[` / `]` / `.` | pull a window into or out of a column |
+| three-finger swipe left/right | scroll through the columns |
+| `Option+R`, `Option+-/=` | cycle column width, resize |
+| `Option+Q` / `W` / `Shift+F` | close, float, fullscreen |
+| four-finger swipe up/down | next/previous workspace |
+| `Option+Shift+Return` | drop-down terminal |
+| `Option+C` | call Bonnie, the dog (the paw in the bar has his menu) |
+| `Option+D` | throw Bonnie a frisbee from the pointer |
+| `Option+Shift+D` | hide/show Bonnie (click to pet or wake him, drag to move him) |
+| `Option+X`, or three fingers up (down closes it) | overview |
+| `Option+Return` / `B` / `F`, `Option+Ctrl+N` | Ghostty, Helium, Finder, Obsidian |
+| `Option+Z` | turn tiling off/on for this desktop |
+| `Option+Shift+B` | flip macOS, Ghostty and Neovim between dark and light |
+| `Option+Shift+/` | cheat sheet with these keys |
 
-1. `home-manager switch --flake ~/blkedn-mac#mac` (`build` in fish). OmniWM launches.
-   If its window doesn't appear, restart the agent with
-   `launchctl kickstart -k gui/$(id -u)/org.nix-community.home.omniwm` and check `/tmp/omniwm.err.log`.
-2. Grant **Accessibility** and **Input Monitoring** in the window it opens, then click **Start OmniWM**.
-   `Displays have separate Spaces` must be on (System Settings > Desktop & Dock > Mission Control; it is by default).
-3. Run `omniwm-apply` once. OmniWM writes its settings file on first launch, so the first `build` had nothing
-   to patch yet. Every later `build` applies the binds by itself.
+The top bar (`bar/`, SketchyBar) shows the workspaces, then the current one in miniature: a cell per column, filled if
+it's on screen and brightest if it's focused. Click one to go there. Right of the notch is the song playing in Sonora
+(click to play or pause, right-click to skip), then CPU, memory, network and volume, with headphones if sound goes there.
+Clicking the volume, Wi-Fi, battery or clock opens macOS's own pop-up; allow `TopBar` (in `~/Applications`) under
+Accessibility for that. The bar replaces the macOS menu bar, which is set to hide; move the pointer to the top edge to
+get it back for a moment.
 
-If macOS asks about a background item from "org.nix-community.home.omniwm", allow it: that is the login agent.
+The full list, and the niri binds Rift can't do, are in `rift.nix`.
 
-### Keybinds
+**First run:** `brew install acsandmann/tap/rift`, then `home-manager switch --flake .#mac`, then allow `Rift` in
+System Settings > Privacy & Security > Accessibility (not listed? `+`, then pick `/opt/homebrew/opt/rift/Rift.app`).
+Allow it under Screen & System Audio Recording too: the overview needs that to draw the windows, and won't open without it.
+Update it with `brew upgrade rift`. It also needs "Displays have separate Spaces" on (the macOS default).
+Don't run a second tiling window manager next to it.
 
-| niri | Mac | Action |
-|------|-----|--------|
-| `Mod+1-9` | `Option+1-9` | switch to workspace |
-| `Mod+Ctrl+1-9` | `Ctrl+Option+1-9` | move column to workspace |
-| `Mod+U` / `Mod+I` | `Option+U` / `Option+I` | workspace down / up |
-| `Mod+Ctrl+Alt+Down/Up` | `Ctrl+Option+Cmd+Down/Up` | move column to workspace down / up |
-| `Mod+H/J/K/L` | `Option+H/J/K/L` | focus column left / window down / window up / column right |
-| `Mod+Shift+H/L` | `Option+Shift+H/L` | move column left / right |
-| `Mod+Shift+J/K` | `Option+Shift+J/K` | move window down / up |
-| `Mod+[` / `Mod+]` | `Option+[` / `Option+]` | consume or expel window left / right |
-| `Mod+.` | `Option+.` | expel window from column |
-| `Mod+Home/End` | `Option+Home/End` | focus first / last column |
-| `Mod+Ctrl+Home/End` | `Ctrl+Option+Home/End` | move column to first / last |
-| `Mod+Ctrl+H/L` | `Ctrl+Option+H/L` | focus previous / next monitor |
-| `Mod+Shift+Ctrl+H/J/K/L` | `Ctrl+Option+Shift+H/J/K/L` | move window to monitor |
-| `Mod+Q` | `Option+Q` | close window |
-| `Mod+Alt+F` | `Option+Cmd+F` | maximize column |
-| `Mod+Shift+F` | `Option+Shift+F` | fullscreen |
-| `Mod+Ctrl+F` | `Ctrl+Option+F` | expand column to available width |
-| `Mod+W` | `Option+W` | toggle floating |
-| `Mod+V` | `Option+V` | toggle tabbed column |
-| `Mod+R` / `Mod+Shift+R` | `Option+R` / `Option+Shift+R` | cycle preset column width / window height |
-| `Mod+Ctrl+R` | `Ctrl+Option+R` | reset window height |
-| `Mod+Ctrl+C` | `Ctrl+Option+C` | center column |
-| `Mod+-` / `Mod+=` | `Option+-` / `Option+=` | column width -/+ 10% |
-| `Mod+Shift+-` / `Mod+Shift+=` | `Option+Shift+-` / `Option+Shift+=` | window height -/+ 10% |
-| `Mod+X` | `Option+X` | overview |
-| `Mod+Space` | `Cmd+Space` | launcher (Raycast, set up outside this repo) |
+### Bonnie
 
-What does not carry over:
+Bonnie the dog is his own app, in [`bonnie/`](bonnie/README.md), with his own flake. To move him to a repo of his own, with his history:
 
-- OmniWM allows one chord per action, so the arrow-key and `Mod+O` duplicates are dropped (HJKL and `Mod+X` kept).
-  Overview is `Option+X`, not `Cmd+X`: a global hotkey on `Cmd+X` would take Cut away from every app.
-  That also leaves `Option+Arrow` to macOS for word-by-word cursor movement.
-- No equivalent for reordering workspaces (`Mod+Shift+U/I`) or directional monitor focus (it cycles instead).
-- App launchers (`Mod+T`, `Mod+B`, ...) and screenshots: OmniWM hotkeys can't start apps. Use Raycast,
-  and `Cmd+Shift+4` / `Cmd+Shift+5` for screenshots.
-- `Option+<letter>` no longer types special characters (`Option+U` was the umlaut dead key, and so on).
-- OmniWM's default workspaces 6 and 7 live on the second monitor and have emoji names. Change that in its Settings.
+```sh
+git subtree split --prefix=bonnie -b bonnie
+git push <new repo> bonnie:main
+```
 
-### Changing binds or settings
+Then point `bonnie.url` in `flake.nix` at that repo, and delete the folder.
 
-Edit `omniwm.nix`, then `build`. The action ids are OmniWM's own (Settings > Hotkeys shows every action; the ids are in
-`~/.config/omniwm/settings.toml`). Any other action still holding a chord you assign gets unassigned, and the previous
-file is kept as `settings.toml.bak`.
-
-OmniWM's Settings window still works, since the file stays writable. Values set in `omniwm.nix` win again on the
-next `build`; everything else you change in the GUI is kept.
-
-Troubleshooting: `launchctl list | grep omniwm` shows the agent, logs are in `/tmp/omniwm.err.log`.
-If a chord does nothing, look in Settings > Hotkeys for a registration warning, then for another app holding it.
+A switch reloads the config in the running Rift. Log: `~/Library/Logs/rift.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/org.nix-community.home.rift`
+(in fish, `(id -u)` without the `$`).
 
 ## Staying in sync with blkedn
 
@@ -215,7 +186,6 @@ home-manager switch --flake .#mac
 ```
 
 If you change blkedn's nvim config, push blkedn first, then run the above.
-The niri keybinds are the exception: change one in blkedn and mirror it by hand in `omniwm.nix`.
 
 ## Adding more later
 

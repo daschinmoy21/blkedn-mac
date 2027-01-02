@@ -9,10 +9,21 @@
     nixpkgs.follows = "blkedn/nixpkgs";
     home-manager.follows = "blkedn/home-manager";
     nvf.follows = "blkedn/nvf";
-    differ.follows = "blkedn/differ"; # Neovim git review plugin used by blkedn's nvf config
 
-    # claude-code and friends, same pin as blkedn (numtide/llm-agents.nix).
-    llm-agents.follows = "blkedn/llm-agents";
+    # claude-code and friends. Own pin (not blkedn's) so `update` gets the latest claude-code.
+    llm-agents.url = "github:numtide/llm-agents.nix";
+
+    # Bonnie the dog (./pets). He's his own app and flake, kept in this repo for now.
+    bonnie = {
+      url = "path:./bonnie";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    # Differ: git review view for Neovim (own plugin, no flake).
+    differ = {
+      url = "github:daschinmoy21/differ";
+      flake = false;
+    };
   };
 
   outputs = {
@@ -20,11 +31,25 @@
     home-manager,
     ...
   } @ inputs: let
-    mkHome = system:
+    mkHome = system: let
+      pkgs = nixpkgs.legacyPackages.${system};
+      # No codex on the Mac: blkedn's rice/nvf.nix installs codex-acp (a slow Rust build
+      # whenever llm-agents updates). Swap it for an empty package; home.nix points avante at claude.
+      agents = inputs.llm-agents.packages.${system};
+      inputs' =
+        inputs
+        // {
+          llm-agents =
+            inputs.llm-agents
+            // {
+              packages = inputs.llm-agents.packages // {${system} = agents // {codex-acp = pkgs.emptyDirectory;};};
+            };
+        };
+    in
       home-manager.lib.homeManagerConfiguration {
-        pkgs = nixpkgs.legacyPackages.${system};
+        inherit pkgs;
         # blkedn's modules expect `inputs` (they use inputs.nvf).
-        extraSpecialArgs = {inherit inputs;};
+        extraSpecialArgs = {inputs = inputs';};
         modules = [./home.nix];
       };
   in {
