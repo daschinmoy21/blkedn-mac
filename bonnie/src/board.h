@@ -133,6 +133,37 @@ static void stamp(CGImageRef picture, NSRect box) {
 - (void)drawRect:(NSRect)dirty { spell(fit(text, NSWidth(self.bounds), dot), NSZeroPoint, dot, color(ink)); }
 @end
 
+// Keys to press, or what to do with the mouse, and what it does.
+@interface Hint : NSView
+@end
+@implementation Hint {
+  NSArray<NSString *> *keys;
+  NSString *does;
+}
++ (Hint *)keys:(NSArray<NSString *> *)keys does:(NSString *)does in:(NSRect)box {
+  Hint *hint = [[Hint alloc] initWithFrame:box];
+  hint->keys = keys, hint->does = does;
+  hint.accessibilityElement = YES;
+  hint.accessibilityRole = NSAccessibilityStaticTextRole;
+  hint.accessibilityValue = say(@"%@: %@", [keys componentsJoinedByString:@" "], does);
+  return hint;
+}
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirty {
+  double left = 0;
+  for (NSString *key in keys) {
+    double wide = spell(key, NSZeroPoint, Dot, nil) + 12;
+    NSRect cap = NSMakeRect(left, 0, wide, 20);
+    plate(cap, Ink, 1);
+    plate(NSInsetRect(cap, Dot, Dot), Shade, 0);
+    plate(NSMakeRect(left + Dot, Dot, wide - 2 * Dot, 14), Card, 0);
+    spell(key, NSMakePoint(left + 6, 4), Dot, color(Ink));
+    left += wide + 4;
+  }
+  spell(does, NSMakePoint(NSWidth(self.bounds) - spell(does, NSZeroPoint, Dot, nil), 4), Dot, color(Dim));
+}
+@end
+
 // A button. It may have a picture, be one of a few to choose from, or be a switch with a line that explains it.
 @interface Key : NSButton
 @property NSString *art, *about, *what;

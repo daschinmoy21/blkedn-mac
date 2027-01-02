@@ -24,15 +24,30 @@ An AI that can run commands, like Claude Code, does all of it by itself. Open it
 
 ## Install
 
-1. Unzip `Bonnie.zip` and drag Bonnie into Applications.
-2. Open him. The first time, macOS says it can't check the app, because it isn't signed with a paid Apple developer account. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
-3. To have him there every day, click the paw in the menu bar and choose **Open at Login**.
+1. Open Terminal: press `Command+Space`, type `Terminal` and press Return.
+2. Paste this and press Return:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/daschinmoy21/bonnie/main/install.sh | sh
+   ```
+
+3. He comes running. To have him there every day, click the paw in the menu bar and turn on **Open at login**.
+
+There's nothing else to install, and it asks for no password. The same line updates him. To remove him, turn off **Open at login**, choose **Quit** in his menu and drag Bonnie to the Trash, from the Applications folder inside your home folder.
 
 ## Build
 
-`./build.sh` makes the app and `Bonnie.zip`. It needs Apple's command line tools (`xcode-select --install`). With Nix: `nix build`.
+`./build.sh` makes the app. `./build.sh share` also puts it in `Bonnie.zip`, which is what the line above installs: do that and push it when he's changed. It needs Apple's command line tools (`xcode-select --install`). With Nix: `nix build`.
 
 ## Shortcuts
+
+| Keys | |
+| --- | --- |
+| `Option+C` | call him |
+| `Option+D` | throw him a frisbee from the pointer |
+| `Option+Shift+D` | hide or show him |
+
+They're at the bottom of his menu as well. Started with `--agent`, he leaves the keys to your own tool.
 
 For a keyboard shortcut tool, `Bonnie.app/Contents/MacOS/Bonnie` takes `call`, `throw`, `bed`, `hide` or `menu`. `check FILE [PICTURE]` looks a pet file over and draws it, and `add FILE` adds it.
 

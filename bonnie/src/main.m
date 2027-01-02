@@ -13,6 +13,7 @@
 //
 // He's not the only one: any pet can be added as a text file with its pictures, see pet.h. `Bonnie check` looks one
 // over and draws it, and `Bonnie add` adds it.
+#import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
@@ -507,6 +508,35 @@ static void command(NSString *what) {
 }
 
 static NSString *const Commands = @"io.github.daschinmoy21.bonnie.command";
+
+// The keys for him, from any app. With --agent something else takes care of them, a tiling window manager for example.
+static const struct {
+  __unsafe_unretained NSString *what, *does;
+  UInt32 key, with;
+} Shortcuts[] = {
+    {@"call", @"Call", kVK_ANSI_C, optionKey},
+    {@"throw", @"Throw frisbee", kVK_ANSI_D, optionKey},
+    {@"hide", @"Hide or show", kVK_ANSI_D, optionKey | shiftKey},
+};
+static const int Keys = sizeof Shortcuts / sizeof *Shortcuts;
+static bool works[3]; // another app may have it
+
+static OSStatus pressed(EventHandlerCallRef next, EventRef event, void *data) {
+  EventHotKeyID which;
+  if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof which, NULL, &which) || which.id >= (UInt32)Keys) return eventNotHandledErr;
+  command(Shortcuts[which.id].what);
+  return noErr;
+}
+
+static void takeKeys(bool agent) {
+  const EventTypeSpec press = {kEventClassKeyboard, kEventHotKeyPressed};
+  if (!agent) InstallEventHandler(GetEventDispatcherTarget(), pressed, 1, &press, NULL, NULL);
+  for (int i = 0; i < Keys; i++) {
+    EventHotKeyRef key;
+    works[i] = agent || !RegisterEventHotKey(Shortcuts[i].key, Shortcuts[i].with, (EventHotKeyID){'Bonn', i}, GetEventDispatcherTarget(), 0, &key);
+  }
+}
+
 static const double Bar = 36; // the menu bar, or whatever is there instead
 
 // What to tell an AI, so that it draws a pet: the skill, and Bonnie as an example.
@@ -740,7 +770,7 @@ static NSString *instructions(void) {
     const double wide = (inside - 2 * Gap) / 3, high = 72;
     const int lines = ((int)pets.count + 2) / 3;
     Board *all = [[Board alloc] initWithFrame:NSMakeRect(0, 0, inside, lines * (high + Gap) - Gap)];
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(Edge, down, inside, MIN(lines, 2.5) * (high + Gap) - Gap)];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(Edge, down, inside, (lines > 2 ? 1.5 : lines) * (high + Gap) - Gap)];
     for (int i = 0; i < (int)pets.count; i++) {
       Key *each = [Key key:pets[i]->name in:NSMakeRect(i % 3 * (wide + Gap), i / 3 * (high + Gap), wide, high) for:self does:@selector(choose:)];
       each.face = pets[i], each.what = pets[i]->name, each.state = [pets[i]->name isEqual:pet->name];
@@ -758,7 +788,21 @@ static NSString *instructions(void) {
   }
   key(@"Add a Pet…", NSMakeRect(Edge, down, half, 30), @selector(addPet:));
   key(@"Quit", NSMakeRect(Edge + half + Gap, down, half, 30), @selector(quit:));
-  down += 30 + Edge;
+  down += 30 + 6;
+
+  head(@"Shortcuts", @"");
+  void (^hint)(NSArray *, NSString *) = ^(NSArray *keys, NSString *does) {
+    [board addSubview:[Hint keys:keys does:does in:NSMakeRect(Edge, down, inside, 20)]];
+    down += 24;
+  };
+  for (int i = 0; i < Keys; i++) {
+    NSString *letter = Shortcuts[i].key == kVK_ANSI_C ? @"C" : @"D";
+    if (works[i]) hint(Shortcuts[i].with & shiftKey ? @[@"Option", @"Shift", letter] : @[@"Option", letter], Shortcuts[i].does);
+  }
+  hint(@[@"Click"], @"Pet or wake up");
+  hint(@[@"Drag"], @"Move");
+  hint(@[@"Right click"], @"This menu");
+  down += Edge - 4;
 
   NSRect frame = self.sheet.frame; // its top stays where it is
   board.frame = NSMakeRect(0, 0, Wide, down);
@@ -991,6 +1035,7 @@ int main(int argc, char **argv) {
                                                   [app close], held = false, bed = NAN, gone(), update();
                                                 }];
     [NSTimer scheduledTimerWithTimeInterval:4 repeats:YES block:^(NSTimer *timer) { look(); }].tolerance = 1;
+    takeKeys(agent);
     if (isinf(gap())) until = INFINITY; // otherwise he comes to say hello
     update();
     [NSApp run];
