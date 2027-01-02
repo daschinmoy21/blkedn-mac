@@ -6,7 +6,7 @@ He peeks in from the edge, strolls and sniffs around, comes to see what you're d
 
 - **Click** him to pet him, or to wake him up. Keep petting and he spins.
 - **Drag** him to move him. Drop him from high up and he comes down by parachute. If he's asleep in your way, put him somewhere else and he sleeps on there.
-- **Right-click** him, or click the paw in the menu bar, to call him, throw a frisbee, send him to bed, and choose how often he visits.
+- **Right-click** him, or click the paw in the menu bar, for his menu: call him, throw a frisbee, send him to bed, and choose how often he visits. It also shows what he's up to.
 
 - **Work**, and he sets up his desk in the corner and works along, with breaks. That goes for apps for writing, coding, studying and the like.
 - **Watch something** in a browser or a video app, and he sits down in front of his TV with popcorn.

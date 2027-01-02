@@ -95,24 +95,30 @@ static int activity(void) {
 }
 
 // What a page is for, by the title of the browser's window. Sites put their name at one end, set apart by a dash or so.
+// Mostly the last one, so that counts first, and a name by itself counts before one that only starts a part: what the page
+// is about can be a site as well, like "Netflix - Wikipedia".
 static int purpose(NSString *title) {
   for (NSString *dash in @[@" – ", @" — ", @" | ", @" · ", @" • ", @": "]) title = [title stringByReplacingOccurrencesOfString:dash withString:@" - "];
   NSArray *parts = [title componentsSeparatedByString:@" - "];
-  bool (^names)(NSArray *) = ^bool(NSArray *sites) {
-    for (NSString *part in parts)
-      for (NSString *each in sites)
-        if ([part hasPrefix:each] && (part.length == each.length || ![NSCharacterSet.letterCharacterSet characterIsMember:[part characterAtIndex:each.length]])) return true;
-    return false;
-  };
-  if (names(@[@"YouTube Music", @"Spotify", @"SoundCloud", @"Apple Music", @"Bandcamp"])) return Songs;
-  if (names(@[@"YouTube", @"Netflix", @"Prime Video", @"Amazon Prime", @"Disney+", @"JioHotstar", @"Hotstar", @"Twitch", @"Hulu", @"HBO Max", @"Crunchyroll", @"Apple TV", @"Plex",
-              @"Vimeo", @"SonyLIV", @"ZEE5", @"MUBI"]))
-    return Film;
-  if (names(@[@"Google Docs", @"Google Sheets", @"Google Slides", @"Google Forms", @"Google Drive", @"Google Classroom", @"Google Scholar", @"Google Calendar", @"Gmail", @"Colab",
+  NSArray *songs = @[@"YouTube Music", @"Spotify", @"SoundCloud", @"Apple Music", @"Bandcamp"];
+  NSArray *films = @[@"YouTube", @"Netflix", @"Prime Video", @"Amazon Prime", @"Disney+", @"JioHotstar", @"Hotstar", @"Twitch", @"Hulu", @"HBO Max", @"Crunchyroll", @"Apple TV", @"Plex",
+              @"Vimeo", @"SonyLIV", @"ZEE5", @"MUBI"];
+  NSArray *works = @[@"Google Docs", @"Google Sheets", @"Google Slides", @"Google Forms", @"Google Drive", @"Google Classroom", @"Google Scholar", @"Google Calendar", @"Gmail", @"Colab",
               @"Microsoft Excel", @"Microsoft Word", @"Microsoft PowerPoint", @"Microsoft 365", @"Microsoft Teams", @"OneNote", @"Excel", @"Outlook", @"SharePoint", @"Notion", @"Overleaf",
               @"Canvas", @"Moodle", @"Blackboard", @"Coursera", @"edX", @"Udemy", @"Khan Academy", @"Quizlet", @"Grammarly", @"arXiv", @"JSTOR", @"Wikipedia", @"GitHub", @"GitLab",
-              @"Stack Overflow", @"LeetCode", @"Jupyter", @"Replit", @"MDN", @"localhost", @"Figma", @"Canva", @"Jira", @"Confluence", @"Linear", @"Trello", @"Slack", @"ChatGPT", @"Claude"]))
-    return Work;
+              @"Stack Overflow", @"LeetCode", @"Jupyter", @"Replit", @"MDN", @"localhost", @"Figma", @"Canva", @"Jira", @"Confluence", @"Linear", @"Trello", @"Slack", @"ChatGPT", @"Claude"];
+  for (int whole = 1; whole >= 0; whole--)
+    for (NSString *part in parts.reverseObjectEnumerator) {
+      bool (^names)(NSArray *) = ^bool(NSArray *sites) {
+        if (whole) return [sites containsObject:part];
+        for (NSString *each in sites)
+          if ([part hasPrefix:each] && (part.length == each.length || ![NSCharacterSet.letterCharacterSet characterIsMember:[part characterAtIndex:each.length]])) return true;
+        return false;
+      };
+      if (names(songs)) return Songs; // before YouTube
+      if (names(films)) return Film;
+      if (names(works)) return Work;
+    }
   for (NSString *part in parts) // a document that's open in the browser
     if ([@[@"pdf", @"docx", @"xlsx", @"pptx", @"ipynb"] containsObject:part.pathExtension.lowercaseString]) return Work;
   return Nothing;

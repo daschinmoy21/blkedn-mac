@@ -18,6 +18,7 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 #import "around.h"
+#import "board.h"
 #import "pets.h"
 
 static const double Width = Columns * Scale, Height = Rows * Scale;
@@ -28,13 +29,13 @@ static const double Jump = 78, Leap = 0.3, Arc = 90;         // how high he jump
 
 // How often he visits, and how long he sleeps: the shortest and the longest time, in minutes.
 static const struct {
-  __unsafe_unretained NSString *name;
+  __unsafe_unretained NSString *name, *about;
   double least, most;
 } Visits[] = {
-    {@"Often (every 2 to 5 minutes)", 2, 5},
-    {@"Sometimes (every 5 to 15 minutes)", 5, 15},
-    {@"Rarely (every 30 to 60 minutes)", 30, 60},
-    {@"Only When Called", INFINITY, INFINITY},
+    {@"Often", @"Every 2 to 5 minutes", 2, 5},
+    {@"Sometimes", @"Every 5 to 15 minutes", 5, 15},
+    {@"Rarely", @"Every 30 to 60 minutes", 30, 60},
+    {@"Called", @"Only when called", INFINITY, INFINITY},
 };
 static const int Choices = sizeof Visits / sizeof *Visits;
 
@@ -56,7 +57,7 @@ static struct {
 } plan[16]; // what he does next
 static int next, planned;
 static int pets, caught; // in a row
-static double bed = -1;  // where he sleeps, if it's not the corner
+static double bed = NAN; // where he sleeps, if it's not the corner. Left of the main screen it's below 0
 static int settled;      // Sleeping or Joining, if that's what he was doing when he was picked up
 static bool sent;        // to bed, by you
 static bool music;       // is playing
@@ -187,9 +188,18 @@ static void then(int what, double value, double pace) { plan[planned].state = wh
 
 static void sleepHere(void) { state = Sleeping, y = 0, until = now + gap(); }
 
+// Back to what he was doing when he was picked up, if he was asleep or with you. From now on that's here.
+static bool settle(void) {
+  if (settled == Sleeping) sleepHere();
+  else if (settled == Joining) state = Joining, y = 0;
+  else return false;
+  bed = x;
+  return true;
+}
+
 static double spot(void) {
   double corner = NSMaxX(screen) - Width - 8;
-  return bed < 0 ? corner : MIN(MAX(bed, NSMinX(screen)), corner);
+  return isnan(bed) ? corner : MIN(MAX(bed, NSMinX(screen)), corner);
 }
 
 static void toBed(void) { forget(), then(Going, spot(), Trot), then(Sleeping, gap(), 0); }
@@ -414,9 +424,7 @@ static double step(void) {
     if (y <= 0) {
       y = 0;
       falling = falling < -270 ? falling * -0.35 : 0;
-      if (falling == 0 && settled == Sleeping) bed = x, sleepHere();
-      else if (falling == 0 && settled == Joining) bed = x, state = Joining;
-      else if (falling == 0) sit(2);
+      if (falling == 0 && !settle()) sit(2);
     } else if (falling < -380) state = Floating, opened = now; // he was dropped from high up
     draw(Walking2);
     return 0;
@@ -424,7 +432,7 @@ static double step(void) {
     falling += (-170 - falling) * MIN(1, 8 * passed); // the parachute slows him down
     y += falling * passed;
     x = MIN(MAX(x + cos((now - opened) * 2.2) * 45 * passed, NSMinX(screen)), NSMaxX(screen) - Width); // swaying
-    if (y <= 0) joins() ? forget(), proceed() : leave(Run);
+    if (y <= 0 && !settle()) joins() ? forget(), proceed() : leave(Run);
     draw(y > 0 ? Walking1 + (int)(now * 3) % 2 : Running2);
     return 0;
   }
@@ -510,23 +518,32 @@ static NSString *instructions(void) {
              start.length ? [skill substringFromIndex:start.location] : skill, bonnie);
 }
 
-@interface App : NSObject <NSApplicationDelegate, NSMenuDelegate>
-@property NSMenu *menu;
+@interface App : NSObject <NSApplicationDelegate>
+@property Sheet *sheet; // his menu
 @property NSStatusItem *item;
 @property BOOL agent; // started by launchd, which takes care of opening it at login
 @property NSRunningApplication *before; // the app you were in
 @end
-@implementation App
+@implementation App {
+  Portrait *portrait;
+  Words *status;
+  NSString *shown;     // what the menu was made for
+  NSTimer *refresh;
+  NSPoint left;        // where you clicked when the menu went away, and when
+  double since;
+}
 // He's never the app you're in, except to ask something. Your typing stays where it was.
 - (void)handBack {
-  if (!NSApp.active || NSApp.modalWindow || !self.before) return;
+  if (!NSApp.active || NSApp.modalWindow || self.sheet.visible || !self.before) return;
   [NSApp yieldActivationToApplication:self.before];
   [self.before activateFromApplication:NSRunningApplication.currentApplication options:0];
 }
 - (void)applicationDidBecomeActive:(NSNotification *)note { [self handBack]; }
 - (void)activated:(NSNotification *)note {
   NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
-  if (app.processIdentifier != getpid()) self.before = app;
+  if (app.processIdentifier == getpid()) return;
+  self.before = app;
+  [self close];
 }
 - (NSModalResponse)ask:(NSAlert *)alert {
   [NSApp activateIgnoringOtherApps:YES];
@@ -534,23 +551,27 @@ static NSString *instructions(void) {
   [self handBack];
   return answer;
 }
-- (void)command:(NSMenuItem *)sender { command(sender.representedObject); }
-- (void)visits:(NSMenuItem *)sender {
+- (void)command:(Key *)sender {
+  [self close];
+  command(sender.what);
+}
+- (void)visits:(Key *)sender {
   [NSUserDefaults.standardUserDefaults setInteger:sender.tag forKey:@"visits"];
   now = CACurrentMediaTime(), rested = 0, shift = now + gap();
   if (state == Away || state == Sleeping) until = now + gap(), update();
+  [self soon];
 }
-- (void)alone:(NSMenuItem *)sender {
-  [NSUserDefaults.standardUserDefaults setBool:sender.state == NSControlStateValueOn forKey:@"alone"];
+- (void)alone:(Key *)sender {
+  [NSUserDefaults.standardUserDefaults setBool:sender.state == NSControlStateValueOff forKey:@"alone"];
   look();
+  [self soon];
 }
-
-- (void)choose:(NSButton *)sender {
-  [sender.enclosingMenuItem.menu cancelTracking];
-  NSString *name = sender.title;
-  dispatch_async(dispatch_get_main_queue(), ^{ command(say(@"pet %@", name)); });
+- (void)choose:(Key *)sender {
+  command(say(@"pet %@", sender.what));
+  [self soon];
 }
 - (void)addPet:(id)sender {
+  [self close];
   NSPasteboard *clipboard = NSPasteboard.generalPasteboard;
   NSString *copied = [clipboard stringForType:NSPasteboardTypeString];
   Pet *found = copied.length < 1 << 20 && ![copied isEqual:instructions()] ? parse(copied ?: @"", NULL) : nil;
@@ -588,68 +609,212 @@ static NSString *instructions(void) {
 - (void)removePet:(id)sender {
   [NSFileManager.defaultManager trashItemAtURL:fileFor(pet) resultingItemURL:nil error:nil];
   gone(), wear(current()), update();
+  [self soon];
 }
-// All of them side by side, to pick one.
-- (NSView *)picker:(NSArray<Pet *> *)pets {
-  const int across = MIN((int)pets.count, 3), down = ((int)pets.count + 2) / 3;
-  const double wide = 96, high = 84;
-  NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, across * wide + 20, down * high + 8)];
-  for (int i = 0; i < (int)pets.count; i++) {
-    CGImageRef small = picture(pets[i], Sitting1, false);
-    NSButton *button = [NSButton buttonWithTitle:pets[i]->name image:enlarged(small, 3) target:self action:@selector(choose:)];
-    CGImageRelease(small);
-    button.imagePosition = NSImageAbove;
-    button.bordered = NO;
-    button.frame = NSMakeRect(10 + i % 3 * wide + 2, 4 + (down - 1 - i / 3) * high + 2, wide - 4, high - 4);
-    button.wantsLayer = YES;
-    button.layer.cornerRadius = 8;
-    if ([pets[i]->name isEqual:pet->name]) button.layer.backgroundColor = [NSColor colorWithWhite:0.5 alpha:0.3].CGColor;
-    [view addSubview:button];
-  }
-  return view;
-}
-- (void)login:(NSMenuItem *)sender {
+- (void)login:(Key *)sender {
   NSError *error;
   SMAppService *login = SMAppService.mainAppService;
-  if (login.status == SMAppServiceStatusEnabled ? [login unregisterAndReturnError:&error] : [login registerAndReturnError:&error]) return;
+  if (login.status == SMAppServiceStatusEnabled ? [login unregisterAndReturnError:&error] : [login registerAndReturnError:&error]) return [self soon];
+  [self close];
   [self ask:[NSAlert alertWithError:error]];
 }
 
-- (NSMenuItem *)add:(NSString *)title to:(NSMenu *)menu does:(SEL)action with:(NSString *)what {
-  NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:@""];
-  item.target = action == @selector(terminate:) ? NSApp : self;
-  item.representedObject = what;
-  return item;
+// What he's up to.
+- (NSString *)doing {
+  if (hidden) return @"Hiding";
+  switch (state) {
+  case Away: return isinf(Visits[visits()].least) ? @"Waits for your call" : @"Out exploring";
+  case Sleeping: return @"Fast asleep";
+  case Joining: return joined() == Work ? @"Working with you" : joined() == Film ? @"Watching with you" : @"Listening with you";
+  case Fetching: return @"After the frisbee";
+  case Sitting:
+  case Happy: return @"Here with you";
+  case Bowing:
+  case Spinning: return @"Wants to play";
+  case Sniffing: return @"Sniffing around";
+  case Floating: return @"Coming down";
+  default: return @"On the move";
+  }
 }
-- (void)menuNeedsUpdate:(NSMenu *)menu {
-  [menu removeAllItems];
-  [self add:say(hidden ? @"Show %@" : state == Sleeping ? @"Wake %@" : @"Call %@", pet->name) to:menu does:@selector(command:) with:@"call"];
-  [self add:@"Throw a Frisbee" to:menu does:@selector(command:) with:@"throw"];
-  if (state != Sleeping) [self add:@"Send to Bed" to:menu does:@selector(command:) with:@"bed"];
-  if (!hidden) [self add:say(@"Hide %@", pet->name) to:menu does:@selector(command:) with:@"hide"];
-  [self add:@"Works, Watches and Listens With You" to:menu does:@selector(alone:) with:nil].state = ![NSUserDefaults.standardUserDefaults boolForKey:@"alone"];
 
-  [menu addItem:NSMenuItem.separatorItem];
-  NSArray *pets = allPets();
+// Once the button that was clicked is done.
+- (void)soon { [self performSelector:@selector(live) withObject:nil afterDelay:0]; }
+
+// Draws him as he is now, and makes the menu again if something else is in it.
+- (void)live {
+  double time = CACurrentMediaTime();
+  bool sleeps = state == Sleeping && !hidden, listens = state == Joining && music && joined() != Film;
+  NSArray<NSString *> *rows = [pet->art[Sitting1] componentsSeparatedByString:@"\n"];
+  int top = 0, right = 0;
+  NSCharacterSet *drawn = [NSCharacterSet characterSetWithCharactersInString:@"."].invertedSet;
+  while ([rows[top] rangeOfCharacterFromSet:drawn].location == NSNotFound) top++;
+  for (int i = top; i < MIN(top + Across - 1, Rows); i++) {
+    NSRange last = [rows[i] rangeOfCharacterFromSet:drawn options:NSBackwardsSearch];
+    if (last.length) right = MAX(right, (int)last.location);
+  }
+  NSString *wanted = say(@"%@ %d %d %d %d %d %d", pet->name, hidden, state == Sleeping, visits(), [NSUserDefaults.standardUserDefaults boolForKey:@"alone"],
+                         !self.agent && SMAppService.mainAppService.status == SMAppServiceStatusEnabled, isYours(pet));
+  if (![wanted isEqual:shown] && !NSEvent.pressedMouseButtons) shown = wanted, [self fill];
+  portrait.from = NSMakePoint(right + 2 - Across, top - 1);
+  portrait.picture = (__bridge id)frames[(listens ? Music1 : Sitting1) + (int)(time * (sleeps ? 0.6 : 2)) % 2][sleeps || fmod(time, 3.1) < 0.25];
+  portrait.snores = sleeps;
+  portrait.needsDisplay = YES;
+  NSString *doing = [self doing];
+  if ([status.accessibilityValue isEqual:doing]) return;
+  Words *next = [Words say:doing at:status.frame.origin width:NSWidth(status.frame) dot:Dot ink:Dim];
+  [status.superview replaceSubview:status with:next];
+  status = next;
+}
+
+// Him at the top left with his name next to it, and everything you can do below.
+- (void)fill {
+  const double Wide = 340, Edge = 14, Gap = 8, inside = Wide - 2 * Edge, half = (inside - Gap) / 2, face = Across * 7 + 4 * Dot;
+  NSString *chosen = [self.sheet.firstResponder isKindOfClass:Key.class] ? ((Key *)self.sheet.firstResponder).title : nil;
+  Board *board = [Board new];
+  __block double down = Edge;
+  Key *(^key)(NSString *, NSRect, SEL) = ^(NSString *title, NSRect box, SEL action) {
+    Key *result = [Key key:title in:box for:self does:action];
+    [board addSubview:result];
+    return result;
+  };
+  void (^head)(NSString *, NSString *) = ^(NSString *title, NSString *about) {
+    down += 8;
+    [board addSubview:[Words say:title at:NSMakePoint(Edge, down) width:inside dot:Dot ink:Ink]];
+    double wide = spell(about, NSZeroPoint, Dot, nil);
+    if (wide) [board addSubview:[Words say:about at:NSMakePoint(Edge + inside - wide, down) width:wide dot:Dot ink:Dim]];
+    down += 18;
+  };
+
+  portrait = [[Portrait alloc] initWithFrame:NSMakeRect(Edge, down, face, face)];
+  [board addSubview:portrait];
+  double beside = Edge + face + 14, room = Wide - Edge - beside, dot = 6;
+  while (dot > 3 && spell(pet->name, NSZeroPoint, dot, nil) > room) dot--;
+  double first = round(down + (face - dot * 5 - 42) / 2);
+  [board addSubview:[Words say:pet->name at:NSMakePoint(beside, first) width:room dot:dot ink:Ink]];
+  NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(beside, first + dot * 5 + 12, 40, 2 * Dot)];
+  line.boxType = NSBoxCustom, line.borderWidth = 0, line.fillColor = color(Ember);
+  [board addSubview:line];
+  status = [Words say:[self doing] at:NSMakePoint(beside, first + dot * 5 + 32) width:room dot:Dot ink:Dim];
+  [board addSubview:status];
+  down += face + 14;
+
+  struct { __unsafe_unretained NSString *title, *art, *what; bool can; } deeds[] = {
+      {state == Sleeping && !hidden ? @"Wake Up" : @"Call", Paw, @"call", true},
+      {@"Throw Frisbee", Frisbee, @"throw", true},
+      {@"Send to Bed", Moon, @"bed", state != Sleeping},
+      {hidden ? @"Show" : @"Hide", Eye, hidden ? @"call" : @"hide", true},
+  };
+  for (int i = 0; i < 4; i++) {
+    Key *deed = key(deeds[i].title, NSMakeRect(Edge + i % 2 * (half + Gap), down, half, 36), @selector(command:));
+    deed.art = deeds[i].art, deed.what = deeds[i].what, deed.enabled = deeds[i].can;
+    if (i % 2) down += 36 + Gap;
+  }
+
+  head(@"Visits", Visits[visits()].about);
+  double words = 0, at = Edge;
+  for (int i = 0; i < Choices; i++) words += spell(Visits[i].name, NSZeroPoint, Dot, nil);
+  double spare = floor((inside - words - (Choices - 1) * 4) / Choices);
+  for (int i = 0; i < Choices; i++) { // the longer ones are wider
+    double wide = i == Choices - 1 ? Edge + inside - at : spell(Visits[i].name, NSZeroPoint, Dot, nil) + spare;
+    Key *each = key(Visits[i].name, NSMakeRect(at, down, wide, 30), @selector(visits:));
+    each.tag = i, each.state = i == visits();
+    each.accessibilityHelp = Visits[i].about;
+    at += wide + 4;
+  }
+  down += 30 + 12;
+
+  Key *along = key(@"Keeps you company", NSMakeRect(Edge, down, inside, 34), @selector(alone:));
+  along.switches = YES, along.about = @"Works, watches and listens along";
+  along.accessibilityHelp = along.about;
+  along.state = ![NSUserDefaults.standardUserDefaults boolForKey:@"alone"];
+  down += 34 + 4;
+  if (!self.agent) {
+    Key *login = key(@"Open at login", NSMakeRect(Edge, down, inside, 28), @selector(login:));
+    login.switches = YES, login.state = SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
+    down += 28 + 4;
+  }
+
+  NSArray<Pet *> *pets = allPets();
   if (pets.count > 1) {
-    [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Choose Your Pet"]];
-    [menu addItem:[NSMenuItem new]];
-    menu.itemArray.lastObject.view = [self picker:pets];
+    head(@"Your pets", @"");
+    const double wide = (inside - 2 * Gap) / 3, high = 72;
+    const int lines = ((int)pets.count + 2) / 3;
+    Board *all = [[Board alloc] initWithFrame:NSMakeRect(0, 0, inside, lines * (high + Gap) - Gap)];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(Edge, down, inside, MIN(lines, 2.5) * (high + Gap) - Gap)];
+    for (int i = 0; i < (int)pets.count; i++) {
+      Key *each = [Key key:pets[i]->name in:NSMakeRect(i % 3 * (wide + Gap), i / 3 * (high + Gap), wide, high) for:self does:@selector(choose:)];
+      each.face = pets[i], each.what = pets[i]->name, each.state = [pets[i]->name isEqual:pet->name];
+      [all addSubview:each];
+    }
+    all.bare = YES;
+    scroll.drawsBackground = NO;
+    scroll.documentView = all;
+    [board addSubview:scroll];
+    down += NSHeight(scroll.frame) + Gap;
+  } else down += 4;
+  if (isYours(pet)) {
+    key(say(@"Move %@ to the Trash", pet->name), NSMakeRect(Edge, down, inside, 30), @selector(removePet:));
+    down += 30 + Gap;
   }
-  [self add:@"Add a Pet…" to:menu does:@selector(addPet:) with:nil];
-  if (isYours(pet)) [self add:say(@"Move %@ to the Trash", pet->name) to:menu does:@selector(removePet:) with:nil];
+  key(@"Add a Pet…", NSMakeRect(Edge, down, half, 30), @selector(addPet:));
+  key(@"Quit", NSMakeRect(Edge + half + Gap, down, half, 30), @selector(quit:));
+  down += 30 + Edge;
 
-  [menu addItem:NSMenuItem.separatorItem];
-  [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Visits"]];
-  for (int i = 0; i < Choices; i++) {
-    NSMenuItem *item = [self add:Visits[i].name to:menu does:@selector(visits:) with:nil];
-    item.tag = i;
-    item.state = i == visits();
+  NSRect frame = self.sheet.frame; // its top stays where it is
+  board.frame = NSMakeRect(0, 0, Wide, down);
+  [self.sheet setFrame:NSMakeRect(NSMinX(frame), NSMaxY(frame) - down, Wide, down) display:NO];
+  self.sheet.contentView = board;
+  [self.sheet makeFirstResponder:nil];
+  for (NSView *each in board.subviews)
+    if ([each isKindOfClass:Key.class] && [((Key *)each).title isEqual:chosen]) [self.sheet makeFirstResponder:each];
+  [self.sheet invalidateShadow];
+}
+- (void)quit:(id)sender { [NSApp terminate:nil]; }
+
+- (void)close { [self.sheet orderOut:nil], [refresh invalidate], refresh = nil; }
+
+// Opens his menu with its top in the middle here, or below it if that's not in view. The click that opens it may have just
+// closed it: then it stays away.
+- (void)open:(NSPoint)at {
+  NSPoint pointer = NSEvent.mouseLocation;
+  if (self.sheet.visible) return [self close];
+  if (CACurrentMediaTime() - since < 1 && hypot(pointer.x - left.x, pointer.y - left.y) < 4) return (void)(since = 0);
+  if (!self.sheet) {
+    self.sheet = [[Sheet alloc] initWithContentRect:NSZeroRect styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                            backing:NSBackingStoreBuffered defer:NO];
+    self.sheet.opaque = self.sheet.hidesOnDeactivate = NO;
+    self.sheet.hasShadow = YES;
+    self.sheet.backgroundColor = NSColor.clearColor;
+    self.sheet.level = NSPopUpMenuWindowLevel;
+    self.sheet.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+    self.sheet.title = @"Bonnie";
+    // A click anywhere else closes it.
+    const NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    void (^elsewhere)(void) = ^{
+      if (!self.sheet.visible) return;
+      self->left = NSEvent.mouseLocation, self->since = CACurrentMediaTime();
+      [self close];
+    };
+    [NSEvent addGlobalMonitorForEventsMatchingMask:clicks handler:^(NSEvent *event) { elsewhere(); }];
+    [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^(NSEvent *event) {
+      if (event.window != self.sheet) elsewhere();
+      return event;
+    }];
   }
-  [menu addItem:NSMenuItem.separatorItem];
-  if (!self.agent)
-    [self add:@"Open at Login" to:menu does:@selector(login:) with:nil].state = SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
-  [self add:@"Quit Bonnie" to:menu does:@selector(terminate:) with:nil];
+  shown = nil, [self fill], [self live];
+  NSRect view = NSScreen.screens.firstObject.frame;
+  for (NSScreen *each in NSScreen.screens)
+    if (NSMouseInRect(at, each.frame, NO)) view = each.frame;
+  NSSize size = self.sheet.frame.size;
+  double x = MIN(MAX(at.x - size.width / 2, NSMinX(view) + 8), NSMaxX(view) - size.width - 8);
+  [self.sheet setFrameOrigin:NSMakePoint(round(x), round(MAX(at.y - size.height, NSMinY(view) + 8)))];
+  [self.sheet makeKeyAndOrderFront:nil];
+  refresh = [NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) { self.sheet.visible ? [self live] : [self close]; }];
+  [NSRunLoop.mainRunLoop addTimer:refresh forMode:NSRunLoopCommonModes];
+}
+- (void)paw:(NSStatusBarButton *)sender {
+  NSRect button = [sender.window convertRectToScreen:[sender convertRect:sender.bounds toView:nil]];
+  [self open:NSMakePoint(NSMidX(button), NSMinY(button) - 4)];
 }
 
 // From another program, at the pointer.
@@ -659,7 +824,7 @@ static NSString *instructions(void) {
   NSPoint at = NSEvent.mouseLocation;
   for (NSScreen *screen in NSScreen.screens)
     if (NSMouseInRect(at, screen.frame, NO)) at.y = MIN(at.y, NSMaxY(screen.frame) - Bar);
-  [self.menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(at.x - 12, at.y) inView:nil];
+  [self open:at];
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
   command(@"call");
@@ -690,7 +855,7 @@ static App *app;
   if (state != Carried) state = Carried, update();
   move();
 }
-- (void)rightMouseDown:(NSEvent *)event { [NSMenu popUpContextMenu:app.menu withEvent:event forView:self]; }
+- (void)rightMouseDown:(NSEvent *)event { [app open:NSEvent.mouseLocation]; }
 - (void)mouseUp:(NSEvent *)event {
   held = false;
   if (state != Carried && y < 13) { // not caught in mid-air
@@ -804,11 +969,11 @@ int main(int argc, char **argv) {
 
     app = [App new];
     app.agent = agent;
-    app.menu = [NSMenu new];
-    app.menu.delegate = app;
     app.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     app.item.button.image = [NSImage imageWithSystemSymbolName:@"pawprint.fill" accessibilityDescription:@"Bonnie"];
-    app.item.menu = app.menu;
+    app.item.button.target = app;
+    app.item.button.action = @selector(paw:);
+    [app.item.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown];
     NSApp.delegate = app;
     [others addObserver:app selector:@selector(received:) name:Commands object:nil
         suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
@@ -823,7 +988,7 @@ int main(int argc, char **argv) {
     // His screen may be gone, so he starts over.
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
-                                                  held = false, bed = -1, gone(), update();
+                                                  [app close], held = false, bed = NAN, gone(), update();
                                                 }];
     [NSTimer scheduledTimerWithTimeInterval:4 repeats:YES block:^(NSTimer *timer) { look(); }].tolerance = 1;
     if (isinf(gap())) until = INFINITY; // otherwise he comes to say hello
